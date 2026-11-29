@@ -8,11 +8,9 @@ import (
 	"github.com/go-jet/jet/v2/postgres"
 	"github.com/google/uuid"
 
+	"github.com/overmindv/task-hunter/internal/adapter/postgres/generated/model"
+	"github.com/overmindv/task-hunter/internal/adapter/postgres/generated/table"
 	"github.com/overmindv/task-hunter/internal/parser/domain"
-
-	// Сгенерированные go-jet модели и таблицы
-	"github.com/overmindv/task-hunter/internal/parser/storage/jet/diploma_test/public/model"
-	"github.com/overmindv/task-hunter/internal/parser/storage/jet/diploma_test/public/table"
 )
 
 // PostgresRepository — реализация Repository на PostgreSQL через go-jet.
