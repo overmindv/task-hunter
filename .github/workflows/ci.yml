@@ -87,6 +87,7 @@ jobs:
         run: |
           make jet-db
           make jet-check
+          sh tests/contract/jet_output_guard_test.sh
 
   # --- Сборка ---
   build:

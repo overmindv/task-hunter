@@ -120,17 +120,37 @@ func TestClaimFencesStaleWrites(t *testing.T) {
 	result := current.Sources[0]
 	result.Status = SourceSucceeded
 	result.ImportedTotal = 2
-	checkpoint := Checkpoint{SourceID: result.SourceID, LastMessageID: 2, LastPublishedAt: time.Now()}
+	const checkpointID int64 = 1<<32 + 2
+	checkpoint := Checkpoint{
+		SourceID: result.SourceID, LastMessageID: checkpointID,
+		LastPublishedAt: time.Date(2026, 11, 29, 12, 0, 0, 123456000, time.UTC),
+	}
 	if err = s.FinishSource(ctx, *current, result); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.UpsertCheckpoint(ctx, *current, checkpoint); err != nil {
 		t.Fatal(err)
 	}
+	older := checkpoint
+	older.LastMessageID--
+	older.LastPublishedAt = older.LastPublishedAt.Add(time.Hour)
+	if err = s.UpsertCheckpoint(ctx, *current, older); err != nil {
+		t.Fatal(err)
+	}
+	savedCheckpoint, err := s.GetCheckpoint(ctx, result.SourceID)
+	if err != nil || savedCheckpoint == nil || savedCheckpoint.LastMessageID != checkpointID ||
+		!savedCheckpoint.LastPublishedAt.Equal(checkpoint.LastPublishedAt) {
+		t.Fatalf("older message changed checkpoint: %+v %v", savedCheckpoint, err)
+	}
+	checkpoint.LastMessageID++
+	checkpoint.LastPublishedAt = checkpoint.LastPublishedAt.Add(time.Minute)
+	if err = s.UpsertCheckpoint(ctx, *current, checkpoint); err != nil {
+		t.Fatal(err)
+	}
 	stale := result
 	stale.Status = SourceFailed
 	stale.ImportedTotal = 99
-	checkpoint.LastMessageID = 99
+	checkpoint.LastMessageID++
 	writes := []func() error{
 		func() error { return s.StartSource(ctx, *old, result.ID) },
 		func() error { return s.FinishSource(ctx, *old, stale) },
@@ -160,7 +180,7 @@ func TestClaimFencesStaleWrites(t *testing.T) {
 		t.Fatalf("stale result persisted: %+v", saved)
 	}
 	cp, err := s.GetCheckpoint(ctx, result.SourceID)
-	if err != nil || cp == nil || cp.LastMessageID != 2 {
+	if err != nil || cp == nil || cp.LastMessageID != checkpointID+1 || !cp.LastPublishedAt.Equal(checkpoint.LastPublishedAt) {
 		t.Fatalf("checkpoint changed: %+v %v", cp, err)
 	}
 	encoded, err := json.Marshal(current)
