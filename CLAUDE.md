@@ -78,7 +78,10 @@ make fmt           # Форматирование
 make docker-up     # Запуск PostgreSQL + парсер
 make docker-down   # Остановка сервисов
 make migrate-up    # Накатить миграции
-make codegen       # go-jet codegen
+make jet-db        # Выделенная PostgreSQL 17 и миграции для Jet
+make jet-generate  # Генерация моделей из live-схемы
+make jet-check     # Сравнение моделей с live-схемой
+make codegen       # Alias для make jet-generate
 make test-update   # Обновить golden-файлы
 make test-coverage # Покрытие тестами
 ```
@@ -92,7 +95,10 @@ make test-coverage # Покрытие тестами
 - **Lint:** `golangci-lint run ./...`
 - **Format:** `gofmt -s -w .`
 - **Goose migrate:** `goose -dir migrations postgres "$PARSER_DATABASE_DSN" up`
-- **Go-jet codegen:** `make jet-generate` с `JET_DATABASE_DSN` в окружении; CLI закреплён в `go.mod`
+- **Go-jet codegen:** `make jet-generate` и `make jet-check` читают
+  `JET_DATABASE_DSN` из окружения. Каталог моделей —
+  `internal/adapter/postgres/generated`, версия Jet закреплена в `go.mod`.
+  Параметры и исключения описаны в разделе Jet в `README.md`.
 - **CodeGraph:** `codegraph sync`
 - **Golden update:** `go test -update ./internal/parser/...`
 
