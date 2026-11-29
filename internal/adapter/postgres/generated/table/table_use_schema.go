@@ -10,8 +10,10 @@ package table
 // UseSchema sets a new schema name for all generated table SQL builder types. It is recommended to invoke
 // this method only once at the beginning of the program.
 func UseSchema(schema string) {
+	CollectionCheckpoints = CollectionCheckpoints.FromSchema(schema)
+	CollectionJobSources = CollectionJobSources.FromSchema(schema)
+	CollectionJobs = CollectionJobs.FromSchema(schema)
 	Examples = Examples.FromSchema(schema)
-	GooseDbVersion = GooseDbVersion.FromSchema(schema)
 	TaskTags = TaskTags.FromSchema(schema)
 	Tasks = Tasks.FromSchema(schema)
 }

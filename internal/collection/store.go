@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	jet "github.com/go-jet/jet/v2/postgres"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -131,8 +132,12 @@ func (s *Store) create(ctx context.Context, job Job, sources []JobSource) (bool,
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	_, err = tx.Exec(ctx, `INSERT INTO collection_jobs (id,trigger_type,requested_by,idempotency_key,published_from,published_to,max_items_per_source,status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-		job.ID, job.Trigger, job.RequestedBy, job.IdempotencyKey, job.PublishedFrom, job.PublishedTo, job.MaxItemsPerSource, job.Status)
+	insertJob := jobs.INSERT(
+		jobs.ID, jobs.TriggerType, jobs.RequestedBy, jobs.IdempotencyKey,
+		jobs.PublishedFrom, jobs.PublishedTo, jobs.MaxItemsPerSource, jobs.Status,
+	).VALUES(job.ID, job.Trigger, job.RequestedBy, job.IdempotencyKey,
+		job.PublishedFrom, job.PublishedTo, job.MaxItemsPerSource, string(job.Status))
+	_, err = execStmt(ctx, tx, insertJob)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
@@ -143,7 +148,10 @@ func (s *Store) create(ctx context.Context, job Job, sources []JobSource) (bool,
 	}
 
 	for _, source := range sources {
-		if _, err := tx.Exec(ctx, `INSERT INTO collection_job_sources (id,job_id,source_kind,source_id,source_url,status) VALUES ($1,$2,$3,$4,$5,$6)`, source.ID, source.JobID, source.Kind, source.SourceID, source.URL, source.Status); err != nil {
+		insertSource := jobSources.INSERT(
+			jobSources.ID, jobSources.JobID, jobSources.SourceKind, jobSources.SourceID, jobSources.SourceURL, jobSources.Status,
+		).VALUES(source.ID, source.JobID, source.Kind, source.SourceID, source.URL, string(source.Status))
+		if _, err := execStmt(ctx, tx, insertSource); err != nil {
 			return false, fmt.Errorf("insert collection job source: %w", err)
 		}
 	}
@@ -162,24 +170,18 @@ func (s *Store) Claim(ctx context.Context, owner string, lease time.Duration) (*
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
+	lock := jet.SELECT(jet.Func("pg_try_advisory_xact_lock",
+		jet.Func("hashtext", jet.String("task-hunter/collection-claim"))))
 	var claimLock bool
-	if lockErr := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('task-hunter/collection-claim'))`).Scan(&claimLock); lockErr != nil {
+	if lockErr := queryRow(ctx, tx, lock).Scan(&claimLock); lockErr != nil {
 		return nil, fmt.Errorf("lock collection job claim: %w", lockErr)
 	}
 	if !claimLock {
 		return nil, nil
 	}
 
-	row := tx.QueryRow(ctx, `SELECT id FROM collection_jobs
-WHERE (status='running' AND lease_expires_at < now())
-   OR (status='queued' AND NOT EXISTS (
-       SELECT 1 FROM collection_jobs active
-       WHERE active.status='running' AND active.lease_expires_at >= now()
-   ))
-ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`)
-
 	var id uuid.UUID
-	if scanErr := row.Scan(&id); scanErr != nil {
+	if scanErr := queryRow(ctx, tx, claimableJob()).Scan(&id); scanErr != nil {
 		if errors.Is(scanErr, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -187,7 +189,10 @@ ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`)
 		return nil, fmt.Errorf("select collection job for claim: %w", scanErr)
 	}
 	token := owner + "/" + uuid.NewString()
-	if _, claimErr := tx.Exec(ctx, `UPDATE collection_jobs SET status='running',lease_owner=$1,lease_expires_at=clock_timestamp()+make_interval(secs => $2),started_at=COALESCE(started_at,now()),updated_at=now() WHERE id=$3`, token, lease.Seconds(), id); claimErr != nil {
+	claim := jobs.UPDATE(jobs.Status, jobs.LeaseOwner, jobs.LeaseExpiresAt, jobs.StartedAt, jobs.UpdatedAt).
+		SET(sqlRunning, token, leaseExpiration(lease), jet.COALESCE(jobs.StartedAt, jet.NOW()), jet.NOW()).
+		WHERE(jobs.ID.EQ(jet.UUID(id)))
+	if _, claimErr := execStmt(ctx, tx, claim); claimErr != nil {
 		return nil, fmt.Errorf("claim collection job: %w", claimErr)
 	}
 	if commitErr := tx.Commit(ctx); commitErr != nil {
@@ -206,7 +211,10 @@ ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`)
 // RenewLease продлевает аренду только текущему владельцу активного задания.
 func (s *Store) RenewLease(ctx context.Context, id uuid.UUID, owner string, lease time.Duration) error {
 	return s.withLease(ctx, Job{ID: id, LeaseToken: owner}, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE collection_jobs SET lease_expires_at=clock_timestamp()+make_interval(secs => $1),updated_at=now() WHERE id=$2`, lease.Seconds(), id)
+		renew := jobs.UPDATE(jobs.LeaseExpiresAt, jobs.UpdatedAt).
+			SET(leaseExpiration(lease), jet.NOW()).
+			WHERE(jobs.ID.EQ(jet.UUID(id)))
+		_, err := execStmt(ctx, tx, renew)
 		if err != nil {
 			return fmt.Errorf("renew collection job lease: %w", err)
 		}
@@ -223,11 +231,20 @@ func (s *Store) RequeueFailed(ctx context.Context, id uuid.UUID) error {
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
-	if _, sourceErr := tx.Exec(ctx, `UPDATE collection_job_sources SET status='queued',collected_total=0,imported_total=0,duplicates_total=0,invalid_total=0,error_message='',updated_at=now() WHERE job_id=$1 AND status='failed'`, id); sourceErr != nil {
+	requeueSources := jobSources.UPDATE(jobSources.Status, jobSources.CollectedTotal, jobSources.ImportedTotal,
+		jobSources.DuplicatesTotal, jobSources.InvalidTotal, jobSources.ErrorMessage, jobSources.UpdatedAt).
+		SET(sqlQueued, 0, 0, 0, 0, "", jet.NOW()).
+		WHERE(jobSources.JobID.EQ(jet.UUID(id)).AND(jobSources.Status.EQ(sqlFailed)))
+	if _, sourceErr := execStmt(ctx, tx, requeueSources); sourceErr != nil {
 		return fmt.Errorf("requeue failed collection sources: %w", sourceErr)
 	}
 
-	tag, err := tx.Exec(ctx, `UPDATE collection_jobs SET status='queued',collected_total=0,imported_total=0,duplicates_total=0,invalid_total=0,error_count=0,error_message='',lease_owner=NULL,lease_expires_at=NULL,started_at=NULL,finished_at=NULL,updated_at=now() WHERE id=$1 AND status='failed'`, id)
+	requeue := jobs.UPDATE(jobs.Status, jobs.CollectedTotal, jobs.ImportedTotal, jobs.DuplicatesTotal,
+		jobs.InvalidTotal, jobs.ErrorCount, jobs.ErrorMessage, jobs.LeaseOwner, jobs.LeaseExpiresAt,
+		jobs.StartedAt, jobs.FinishedAt, jobs.UpdatedAt).
+		SET(sqlQueued, 0, 0, 0, 0, 0, "", jet.NULL, jet.NULL, jet.NULL, jet.NULL, jet.NOW()).
+		WHERE(jobs.ID.EQ(jet.UUID(id)).AND(jobs.Status.EQ(sqlFailed)))
+	tag, err := execStmt(ctx, tx, requeue)
 	if err != nil {
 		return fmt.Errorf("requeue failed collection job: %w", err)
 	}
@@ -245,7 +262,8 @@ func (s *Store) RequeueFailed(ctx context.Context, id uuid.UUID) error {
 
 // Get возвращает задание вместе с источниками.
 func (s *Store) Get(ctx context.Context, id uuid.UUID) (Job, error) {
-	job, err := scanJob(s.db.QueryRow(ctx, `SELECT id,trigger_type,requested_by,idempotency_key,published_from,published_to,max_items_per_source,status,collected_total,imported_total,duplicates_total,invalid_total,error_count,error_message,notification_acknowledged_at IS NOT NULL,started_at,finished_at,created_at,updated_at FROM collection_jobs WHERE id=$1`, id))
+	stmt := selectJobs().WHERE(jobs.ID.EQ(jet.UUID(id)))
+	job, err := scanJob(queryRow(ctx, s.db, stmt))
 	if err != nil {
 		return Job{}, fmt.Errorf("get collection job: %w", err)
 	}
@@ -262,7 +280,8 @@ func (s *Store) Get(ctx context.Context, id uuid.UUID) (Job, error) {
 // GetByIdempotency возвращает ранее созданное задание.
 func (s *Store) GetByIdempotency(ctx context.Context, key uuid.UUID) (Job, error) {
 	var id uuid.UUID
-	if err := s.db.QueryRow(ctx, `SELECT id FROM collection_jobs WHERE idempotency_key=$1`, key).Scan(&id); err != nil {
+	stmt := jobs.SELECT(jobs.ID).WHERE(jobs.IdempotencyKey.EQ(jet.UUID(key)))
+	if err := queryRow(ctx, s.db, stmt).Scan(&id); err != nil {
 		return Job{}, fmt.Errorf("get collection job by idempotency: %w", err)
 	}
 
@@ -271,16 +290,17 @@ func (s *Store) GetByIdempotency(ctx context.Context, key uuid.UUID) (Job, error
 
 // List возвращает журнал заданий; unreadOnly ограничивает уведомления инициатора.
 func (s *Store) List(ctx context.Context, actorID uuid.UUID, unreadOnly bool, limit, offset int) ([]Job, error) {
-	query := `SELECT id,trigger_type,requested_by,idempotency_key,published_from,published_to,max_items_per_source,status,collected_total,imported_total,duplicates_total,invalid_total,error_count,error_message,notification_acknowledged_at IS NOT NULL,started_at,finished_at,created_at,updated_at FROM collection_jobs`
-	args := []any{limit, offset}
-
+	// Jet убирает отрицательный LIMIT. Параметр FETCH сохраняет ошибку PostgreSQL.
+	stmt := selectJobs().ORDER_BY(jobs.CreatedAt.DESC(), jobs.ID.DESC()).
+		OFFSET(int64(offset)).FETCH_FIRST(jet.Int(int64(limit))).ROWS_ONLY()
 	if unreadOnly {
-		query += ` WHERE requested_by=$3 AND trigger_type='manual' AND status IN ('succeeded','partial','failed') AND notification_acknowledged_at IS NULL`
-		args = append(args, actorID)
+		stmt = stmt.WHERE(jobs.RequestedBy.EQ(jet.UUID(actorID)).
+			AND(jobs.TriggerType.EQ(sqlManual)).
+			AND(jobs.Status.IN(sqlSucceeded, sqlPartial, sqlFailed)).
+			AND(jobs.NotificationAcknowledgedAt.IS_NULL()))
 	}
 
-	query += ` ORDER BY created_at DESC,id DESC LIMIT $1 OFFSET $2`
-	rows, err := s.db.Query(ctx, query, args...)
+	rows, err := queryRows(ctx, s.db, stmt)
 	if err != nil {
 		return nil, fmt.Errorf("list collection jobs: %w", err)
 	}
@@ -311,8 +331,11 @@ func (s *Store) withLease(ctx context.Context, job Job, write func(pgx.Tx) error
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 	var id uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT id FROM collection_jobs WHERE id=$1 AND status='running'
- AND lease_owner=$2 FOR UPDATE`, job.ID, job.LeaseToken).Scan(&id)
+	lock := jobs.SELECT(jobs.ID).
+		WHERE(jobs.ID.EQ(jet.UUID(job.ID)).AND(jobs.Status.EQ(sqlRunning)).
+			AND(jobs.LeaseOwner.EQ(jet.String(job.LeaseToken)))).
+		FOR(jet.UPDATE())
+	err = queryRow(ctx, tx, lock).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrLeaseLost
 	}
@@ -321,7 +344,9 @@ func (s *Store) withLease(ctx context.Context, job Job, write func(pgx.Tx) error
 	}
 	// Время проверяется после захвата блокировки: ожидание lock могло исчерпать lease.
 	var live bool
-	if err = tx.QueryRow(ctx, `SELECT lease_expires_at > clock_timestamp() FROM collection_jobs WHERE id=$1`, job.ID).Scan(&live); err != nil {
+	check := jobs.SELECT(jobs.LeaseExpiresAt.GT(clockTimestamp())).
+		WHERE(jobs.ID.EQ(jet.UUID(job.ID)))
+	if err = queryRow(ctx, tx, check).Scan(&live); err != nil {
 		return fmt.Errorf("check lease expiry: %w", err)
 	}
 	if !live {
@@ -340,7 +365,10 @@ func (s *Store) withLease(ctx context.Context, job Job, write func(pgx.Tx) error
 // StartSource переводит источник в running только в текущей попытке задания.
 func (s *Store) StartSource(ctx context.Context, job Job, id uuid.UUID) error {
 	return s.withLease(ctx, job, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE collection_job_sources SET status='running',updated_at=now() WHERE id=$1 AND job_id=$2`, id, job.ID)
+		start := jobSources.UPDATE(jobSources.Status, jobSources.UpdatedAt).
+			SET(sqlRunning, jet.NOW()).
+			WHERE(jobSources.ID.EQ(jet.UUID(id)).AND(jobSources.JobID.EQ(jet.UUID(job.ID))))
+		tag, err := execStmt(ctx, tx, start)
 		if err != nil {
 			return fmt.Errorf("start collection source: %w", err)
 		}
@@ -355,8 +383,12 @@ func (s *Store) StartSource(ctx context.Context, job Job, id uuid.UUID) error {
 // FinishSource сохраняет итог источника только при действующей аренде.
 func (s *Store) FinishSource(ctx context.Context, job Job, source JobSource) error {
 	return s.withLease(ctx, job, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE collection_job_sources SET status=$1,collected_total=$2,imported_total=$3,duplicates_total=$4,invalid_total=$5,error_message=$6,updated_at=now() WHERE id=$7 AND job_id=$8`,
-			source.Status, source.CollectedTotal, source.ImportedTotal, source.DuplicatesTotal, source.InvalidTotal, source.ErrorMessage, source.ID, job.ID)
+		finish := jobSources.UPDATE(jobSources.Status, jobSources.CollectedTotal, jobSources.ImportedTotal,
+			jobSources.DuplicatesTotal, jobSources.InvalidTotal, jobSources.ErrorMessage, jobSources.UpdatedAt).
+			SET(string(source.Status), source.CollectedTotal, source.ImportedTotal,
+				source.DuplicatesTotal, source.InvalidTotal, source.ErrorMessage, jet.NOW()).
+			WHERE(jobSources.ID.EQ(jet.UUID(source.ID)).AND(jobSources.JobID.EQ(jet.UUID(job.ID))))
+		tag, err := execStmt(ctx, tx, finish)
 		if err != nil {
 			return fmt.Errorf("finish collection source: %w", err)
 		}
@@ -371,15 +403,7 @@ func (s *Store) FinishSource(ctx context.Context, job Job, source JobSource) err
 // FinishJob агрегирует результаты, не позволяя старой попытке завершить новую.
 func (s *Store) FinishJob(ctx context.Context, job Job) error {
 	return s.withLease(ctx, job, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE collection_jobs j SET
-collected_total=x.collected,imported_total=x.imported,duplicates_total=x.duplicates,invalid_total=x.invalid,error_count=x.errors,
-status=CASE WHEN x.errors=0 THEN 'succeeded' WHEN x.successes=0 THEN 'failed' ELSE 'partial' END,
-error_message=CASE WHEN x.errors>0 THEN 'часть источников завершилась с ошибкой' ELSE '' END,
-lease_owner=NULL,lease_expires_at=NULL,finished_at=now(),updated_at=now()
-FROM (SELECT job_id,COALESCE(sum(collected_total),0) collected,COALESCE(sum(imported_total),0) imported,
-COALESCE(sum(duplicates_total),0) duplicates,COALESCE(sum(invalid_total),0) invalid,
-count(*) FILTER (WHERE status='failed') errors,count(*) FILTER (WHERE status IN ('succeeded','truncated')) successes
-FROM collection_job_sources WHERE job_id=$1 GROUP BY job_id) x WHERE j.id=x.job_id`, job.ID)
+		_, err := execStmt(ctx, tx, finishJobStmt(job.ID))
 		if err != nil {
 			return fmt.Errorf("finish collection job: %w", err)
 		}
@@ -390,7 +414,11 @@ FROM collection_job_sources WHERE job_id=$1 GROUP BY job_id) x WHERE j.id=x.job_
 
 // Acknowledge помечает terminal notification прочитанным только владельцем.
 func (s *Store) Acknowledge(ctx context.Context, id, actorID uuid.UUID) error {
-	tag, err := s.db.Exec(ctx, `UPDATE collection_jobs SET notification_acknowledged_at=now(),updated_at=now() WHERE id=$1 AND requested_by=$2 AND status IN ('succeeded','partial','failed')`, id, actorID)
+	acknowledge := jobs.UPDATE(jobs.NotificationAcknowledgedAt, jobs.UpdatedAt).
+		SET(jet.NOW(), jet.NOW()).
+		WHERE(jobs.ID.EQ(jet.UUID(id)).AND(jobs.RequestedBy.EQ(jet.UUID(actorID))).
+			AND(jobs.Status.IN(sqlSucceeded, sqlPartial, sqlFailed)))
+	tag, err := execStmt(ctx, s.db, acknowledge)
 	if err != nil {
 		return fmt.Errorf("acknowledge collection job: %w", err)
 	}
@@ -405,8 +433,9 @@ func (s *Store) Acknowledge(ctx context.Context, id, actorID uuid.UUID) error {
 // GetCheckpoint возвращает persisted Telegram checkpoint.
 func (s *Store) GetCheckpoint(ctx context.Context, sourceID string) (*Checkpoint, error) {
 	var checkpoint Checkpoint
-	err := s.db.QueryRow(ctx, `SELECT source_id,last_message_id,last_published_at FROM collection_checkpoints WHERE source_id=$1`, sourceID).
-		Scan(&checkpoint.SourceID, &checkpoint.LastMessageID, &checkpoint.LastPublishedAt)
+	stmt := checkpoints.SELECT(checkpoints.SourceID, checkpoints.LastMessageID, checkpoints.LastPublishedAt).
+		WHERE(checkpoints.SourceID.EQ(jet.String(sourceID)))
+	err := queryRow(ctx, s.db, stmt).Scan(&checkpoint.SourceID, &checkpoint.LastMessageID, &checkpoint.LastPublishedAt)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -421,9 +450,14 @@ func (s *Store) GetCheckpoint(ctx context.Context, sourceID string) (*Checkpoint
 // UpsertCheckpoint продвигает checkpoint только вперёд и только текущей попыткой.
 func (s *Store) UpsertCheckpoint(ctx context.Context, job Job, checkpoint Checkpoint) error {
 	return s.withLease(ctx, job, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO collection_checkpoints (source_id,last_message_id,last_published_at) VALUES ($1,$2,$3)
-ON CONFLICT (source_id) DO UPDATE SET last_message_id=EXCLUDED.last_message_id,last_published_at=EXCLUDED.last_published_at,updated_at=now()
-WHERE collection_checkpoints.last_message_id < EXCLUDED.last_message_id`, checkpoint.SourceID, checkpoint.LastMessageID, checkpoint.LastPublishedAt)
+		upsert := checkpoints.INSERT(checkpoints.SourceID, checkpoints.LastMessageID, checkpoints.LastPublishedAt).
+			VALUES(checkpoint.SourceID, jet.Int64(checkpoint.LastMessageID), checkpoint.LastPublishedAt).
+			ON_CONFLICT(checkpoints.SourceID).DO_UPDATE(jet.SET(
+			checkpoints.LastMessageID.SET(checkpoints.EXCLUDED.LastMessageID),
+			checkpoints.LastPublishedAt.SET(checkpoints.EXCLUDED.LastPublishedAt),
+			checkpoints.UpdatedAt.SET(jet.NOW()),
+		).WHERE(checkpoints.LastMessageID.LT(checkpoints.EXCLUDED.LastMessageID)))
+		_, err := execStmt(ctx, tx, upsert)
 		if err != nil {
 			return fmt.Errorf("upsert collection checkpoint: %w", err)
 		}
@@ -434,7 +468,13 @@ WHERE collection_checkpoints.last_message_id < EXCLUDED.last_message_id`, checkp
 
 // listSources возвращает источники задания в стабильном порядке.
 func (s *Store) listSources(ctx context.Context, jobID uuid.UUID) ([]JobSource, error) {
-	rows, err := s.db.Query(ctx, `SELECT id,job_id,source_kind,source_id,source_url,status,collected_total,imported_total,duplicates_total,invalid_total,error_message FROM collection_job_sources WHERE job_id=$1 ORDER BY created_at,id`, jobID)
+	stmt := jobSources.SELECT(
+		jobSources.ID, jobSources.JobID, jobSources.SourceKind, jobSources.SourceID, jobSources.SourceURL,
+		jobSources.Status, jobSources.CollectedTotal, jobSources.ImportedTotal, jobSources.DuplicatesTotal,
+		jobSources.InvalidTotal, jobSources.ErrorMessage,
+	).WHERE(jobSources.JobID.EQ(jet.UUID(jobID))).
+		ORDER_BY(jobSources.CreatedAt.ASC(), jobSources.ID.ASC())
+	rows, err := queryRows(ctx, s.db, stmt)
 	if err != nil {
 		return nil, fmt.Errorf("list collection job sources: %w", err)
 	}

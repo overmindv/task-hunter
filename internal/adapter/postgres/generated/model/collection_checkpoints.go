@@ -11,9 +11,9 @@ import (
 	"time"
 )
 
-type GooseDbVersion struct {
-	ID        int32 `sql:"primary_key"`
-	VersionID int64
-	IsApplied bool
-	Tstamp    time.Time
+type CollectionCheckpoints struct {
+	SourceID        string `sql:"primary_key"`
+	LastMessageID   int64
+	LastPublishedAt time.Time
+	UpdatedAt       time.Time
 }

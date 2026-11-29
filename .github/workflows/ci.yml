@@ -81,6 +81,14 @@ jobs:
       - name: Run component tests
         run: make test-component GOTESTFLAGS="-count=1 -timeout=120s"
 
+      - name: Check generated Jet models
+        env:
+          JET_DATABASE_DSN: postgres://task_hunter_jet_test@127.0.0.1:55442/task_hunter_jet_test?sslmode=disable
+        run: |
+          make jet-db
+          make jet-check
+          sh tests/contract/jet_output_guard_test.sh
+
   # --- Сборка ---
   build:
     name: Build
