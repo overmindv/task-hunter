@@ -1,6 +1,6 @@
 module github.com/overmindv/task-hunter
 
-go 1.26.2
+go 1.27.4
 
 require github.com/google/uuid v1.6.0
 
