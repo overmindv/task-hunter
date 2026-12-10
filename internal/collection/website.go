@@ -63,7 +63,9 @@ func (r *DirectWebsiteReader) ReadURL(ctx context.Context, sourceID, rawURL stri
 			return WebsiteBatch{}, err
 		}
 
-		return WebsiteBatch{RawTasks: []domain.RawTask{raw}}, nil
+		return WebsiteBatch{
+			RawTasks: []domain.RawTask{raw},
+		}, nil
 	case sourceLeetCode:
 		if isLeetCodeProblemListURL(rawURL) {
 			tasks, incomplete, err := r.leetcode.CollectProblemListURL(ctx, rawURL)
@@ -86,14 +88,18 @@ func (r *DirectWebsiteReader) ReadURL(ctx context.Context, sourceID, rawURL stri
 			return WebsiteBatch{}, err
 		}
 
-		return WebsiteBatch{RawTasks: []domain.RawTask{raw}}, nil
+		return WebsiteBatch{
+			RawTasks: []domain.RawTask{raw},
+		}, nil
 	case sourceCodeRun:
 		raw, err := r.coderun.CollectURL(ctx, rawURL)
 		if err != nil {
 			return WebsiteBatch{}, err
 		}
 
-		return WebsiteBatch{RawTasks: []domain.RawTask{raw}}, nil
+		return WebsiteBatch{
+			RawTasks: []domain.RawTask{raw},
+		}, nil
 	default:
 		return WebsiteBatch{}, fmt.Errorf("unsupported website source %q", sourceID)
 	}

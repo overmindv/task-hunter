@@ -61,7 +61,9 @@ func (r *MTProtoReader) ReadRange(ctx context.Context, channel string, from, to 
 	}
 
 	client := telegram.NewClient(r.apiID, r.apiHash, telegram.Options{
-		SessionStorage: &telegram.FileSessionStorage{Path: r.sessionPath},
+		SessionStorage: &telegram.FileSessionStorage{
+			Path: r.sessionPath,
+		},
 	})
 
 	items := make([]TelegramMessage, 0, limit)

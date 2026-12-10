@@ -38,11 +38,16 @@ func makeDelivery(candidates []Candidate, truncated bool) deliverySnapshot {
 		}
 		seen[candidate.ExternalID] = true
 		entries = append(entries, deliveryEntry{
-			Candidate: &candidate, MessageID: candidate.MessageID, PublishedAt: candidate.SourcePublishedAt,
+			Candidate:   &candidate,
+			MessageID:   candidate.MessageID,
+			PublishedAt: candidate.SourcePublishedAt,
 		})
 	}
 
-	return deliverySnapshot{Entries: entries, Truncated: truncated}
+	return deliverySnapshot{
+		Entries:   entries,
+		Truncated: truncated,
+	}
 }
 
 func candidateBodySize(candidate Candidate) int {
@@ -122,7 +127,9 @@ func (d deliverySnapshot) record(indexes map[string]int, results []ImportResult)
 
 // checkpoint не перескакивает через сообщение, для которого ещё нет окончательного результата.
 func (d deliverySnapshot) checkpoint(sourceID string) Checkpoint {
-	checkpoint := Checkpoint{SourceID: sourceID}
+	checkpoint := Checkpoint{
+		SourceID: sourceID,
+	}
 	for _, entry := range d.Entries {
 		if entry.PublishedAt == nil {
 			break

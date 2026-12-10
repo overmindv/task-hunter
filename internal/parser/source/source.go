@@ -34,7 +34,9 @@ type Manager struct {
 
 // NewManager создаёт Manager с заданными коллекторами.
 func NewManager(collectors ...Collector) *Manager {
-	m := &Manager{collectors: make(map[domain.SourceID]Collector)}
+	m := &Manager{
+		collectors: make(map[domain.SourceID]Collector),
+	}
 	for _, c := range collectors {
 		m.collectors[c.ID()] = c
 	}

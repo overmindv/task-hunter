@@ -196,7 +196,9 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 		return domain.RawTask{}, fmt.Errorf("coderun: task statement is unavailable")
 	}
 
-	raw, err := c.problemToStructuredRawTask(ctx, catalogProblem{Slug: parts[1]}, html)
+	raw, err := c.problemToStructuredRawTask(ctx, catalogProblem{
+		Slug: parts[1],
+	}, html)
 	if err != nil {
 		return domain.RawTask{}, fmt.Errorf("coderun: parse direct task: %w", err)
 	}
@@ -226,7 +228,9 @@ func (c *Collector) fetchCatalog(ctx context.Context) ([]catalogProblem, error) 
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("catalog not found: %w", errNotFound{url: url})
+		return nil, fmt.Errorf("catalog not found: %w", errNotFound{
+			url: url,
+		})
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
 		return nil, source.ErrRateLimited
@@ -289,7 +293,9 @@ func (c *Collector) fetchProblemPage(ctx context.Context, slug string) (string, 
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return "", errNotFound{url: pageURL}
+		return "", errNotFound{
+			url: pageURL,
+		}
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
 		return "", source.ErrRateLimited

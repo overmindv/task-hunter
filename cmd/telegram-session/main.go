@@ -37,7 +37,9 @@ func main() {
 	}
 
 	client := telegram.NewClient(apiID, apiHash, telegram.Options{
-		SessionStorage: &telegram.FileSessionStorage{Path: sessionPath},
+		SessionStorage: &telegram.FileSessionStorage{
+			Path: sessionPath,
+		},
 	})
 
 	reader := bufio.NewReader(os.Stdin)

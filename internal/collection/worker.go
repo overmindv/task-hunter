@@ -273,8 +273,14 @@ func (w *Worker) collectTelegram(ctx context.Context, job Job, source JobSource)
 	items := make([]Candidate, 0, len(messages))
 	for _, message := range messages {
 		raw := domain.RawTask{
-			Source:     domain.Source{ID: domain.SourceManual, Name: source.SourceID, Type: domain.SourceTypeTelegram},
-			RawContent: []byte(message.Text), SourceURL: message.URL, RetrievedAt: time.Now().UTC(),
+			Source: domain.Source{
+				ID:   domain.SourceManual,
+				Name: source.SourceID,
+				Type: domain.SourceTypeTelegram,
+			},
+			RawContent:  []byte(message.Text),
+			SourceURL:   message.URL,
+			RetrievedAt: time.Now().UTC(),
 		}
 		candidate, err := w.normalize(ctx, job.ID, "telegram:"+source.SourceID, fmt.Sprintf("%s:%d", source.SourceID, message.ID), raw, &message.PublishedAt, message.ID)
 		if err != nil {
@@ -337,15 +343,29 @@ func (w *Worker) normalize(ctx context.Context, jobID uuid.UUID, sourceID, exter
 	}
 	examples := make([]Example, 0, len(result.Task.Examples))
 	for _, example := range result.Task.Examples {
-		examples = append(examples, Example{Input: example.Input, Output: example.Output, Explanation: example.Explanation})
+		examples = append(examples, Example{
+			Input:       example.Input,
+			Output:      example.Output,
+			Explanation: example.Explanation,
+		})
 	}
 
 	return Candidate{
-		ExternalID: externalID, SourceID: sourceID, SourceName: result.Task.Source.Name,
-		SourceURL: result.Task.SourceURL, SourceHash: result.Task.SourceHash, SourcePublishedAt: publishedAt,
-		RetrievedAt: time.Now().UTC(), CollectionJobID: jobID, Title: result.Task.Title,
-		Statement: result.Task.Description, Difficulty: result.Task.Difficulty.String(), Tags: tags,
-		Examples: examples, Constraints: result.Task.Constraints, MessageID: messageID,
+		ExternalID:        externalID,
+		SourceID:          sourceID,
+		SourceName:        result.Task.Source.Name,
+		SourceURL:         result.Task.SourceURL,
+		SourceHash:        result.Task.SourceHash,
+		SourcePublishedAt: publishedAt,
+		RetrievedAt:       time.Now().UTC(),
+		CollectionJobID:   jobID,
+		Title:             result.Task.Title,
+		Statement:         result.Task.Description,
+		Difficulty:        result.Task.Difficulty.String(),
+		Tags:              tags,
+		Examples:          examples,
+		Constraints:       result.Task.Constraints,
+		MessageID:         messageID,
 	}, nil
 }
 
@@ -365,10 +385,15 @@ func (w *Worker) sendDelivery(ctx context.Context, job Job, sourceID uuid.UUID, 
 			}
 			results, err := w.sink.Import(ctx, candidates)
 			if err != nil {
-				return deliveryOutcome{message: safeError(err), retry: !errors.Is(err, errPermanentImport)}, nil
+				return deliveryOutcome{
+					message: safeError(err),
+					retry:   !errors.Is(err, errPermanentImport),
+				}, nil
 			}
 			if err = delivery.record(indexes, results); err != nil {
-				return deliveryOutcome{message: safeError(err)}, nil
+				return deliveryOutcome{
+					message: safeError(err),
+				}, nil
 			}
 			if err = w.store.saveDelivery(ctx, job, sourceID, delivery); err != nil {
 				return deliveryOutcome{}, err
@@ -378,7 +403,10 @@ func (w *Worker) sendDelivery(ctx context.Context, job Job, sourceID uuid.UUID, 
 	}
 	for _, entry := range delivery.Entries {
 		if entry.Status == "" {
-			return deliveryOutcome{message: "Часть кандидатов ожидает повторной доставки.", retry: true}, nil
+			return deliveryOutcome{
+				message: "Часть кандидатов ожидает повторной доставки.",
+				retry:   true,
+			}, nil
 		}
 	}
 

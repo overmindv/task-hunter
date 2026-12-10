@@ -75,7 +75,10 @@ func (c *RuleBasedClassifier) Classify(_ context.Context, task *domain.Task) err
 	for _, rule := range c.rules {
 		count := countKeywordMatches(text, rule.Keywords)
 		if count > 0 {
-			matches = append(matches, matchCount{typ: rule.Type, count: count})
+			matches = append(matches, matchCount{
+				typ:   rule.Type,
+				count: count,
+			})
 		}
 	}
 

@@ -35,7 +35,11 @@ func NewParserQuality(register func(prometheus.Collector) error, log *slog.Logge
 		}
 	}
 
-	return &ParserQuality{batches: batches, fields: fields, log: log}, nil
+	return &ParserQuality{
+		batches: batches,
+		fields:  fields,
+		log:     log,
+	}, nil
 }
 
 func (q *ParserQuality) record(ctx context.Context, source string, batch WebsiteBatch, err error) {
@@ -65,10 +69,24 @@ func (q *ParserQuality) record(ctx context.Context, source string, batch Website
 			present  bool
 			required bool
 		}{
-			{name: "title", present: strings.TrimSpace(task.Title) != "", required: true},
-			{name: "statement", present: strings.TrimSpace(task.Statement) != "", required: true},
-			{name: "examples", present: len(task.Examples) > 0},
-			{name: "constraints", present: len(task.Constraints) > 0},
+			{
+				name:     "title",
+				present:  strings.TrimSpace(task.Title) != "",
+				required: true,
+			},
+			{
+				name:     "statement",
+				present:  strings.TrimSpace(task.Statement) != "",
+				required: true,
+			},
+			{
+				name:    "examples",
+				present: len(task.Examples) > 0,
+			},
+			{
+				name:    "constraints",
+				present: len(task.Constraints) > 0,
+			},
 		}
 		for _, field := range fields {
 			state := "present"
