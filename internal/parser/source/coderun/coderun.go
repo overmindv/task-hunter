@@ -10,9 +10,10 @@
 package coderun
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -34,7 +35,10 @@ type httpClient interface {
 }
 
 // Collector собирает задачи с CodeRun.
+const maxPagesPerRun = 50
+
 type Collector struct {
+	nextProblem int
 	id          domain.SourceID
 	client      httpClient
 	lastURLs    map[string]struct{} // URL для дедупликации
@@ -118,13 +122,26 @@ func (c *Collector) Collect(ctx context.Context) ([]domain.RawTask, error) {
 
 	// 2. Для каждой задачи загружаем страницу
 	var tasks []domain.RawTask
-	for _, p := range problems {
+	start, fetched := c.nextProblem%len(problems), 0
+	for offset := range len(problems) {
+		if ctx.Err() != nil || fetched == maxPagesPerRun {
+			break
+		}
+		position := (start + offset) % len(problems)
+		p := problems[position]
+		c.nextProblem = position + 1
 		if _, seen := c.lastURLs[p.Slug]; seen {
 			continue // уже обработали
 		}
 
+		fetched++
 		html, err := c.fetchProblemPage(ctx, p.Slug)
 		if err != nil {
+			if errors.Is(err, source.ErrRateLimited) {
+				c.nextProblem = position
+
+				break
+			}
 			if isNotFound(err) {
 				slog.Warn("coderun: problem not found (404), skipping", "slug", p.Slug)
 
@@ -145,6 +162,11 @@ func (c *Collector) Collect(ctx context.Context) ([]domain.RawTask, error) {
 
 		rawTask, err := c.problemToStructuredRawTask(ctx, p, html)
 		if err != nil {
+			if errors.Is(err, source.ErrRateLimited) {
+				c.nextProblem = position
+
+				break
+			}
 			slog.Warn("coderun: failed to load structured problem", "slug", p.Slug, "error", err)
 
 			continue
@@ -184,7 +206,9 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 
 // fetchCatalog загружает и парсит страницу каталога задач.
 func (c *Collector) fetchCatalog(ctx context.Context) ([]catalogProblem, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return nil, err
+	}
 
 	url := c.baseURL + "/catalog"
 
@@ -205,13 +229,17 @@ func (c *Collector) fetchCatalog(ctx context.Context) ([]catalogProblem, error) 
 		return nil, fmt.Errorf("catalog not found: %w", errNotFound{url: url})
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return nil, fmt.Errorf("rate limited: %w", errRateLimited{retryAfter: parseRetryAfter(resp)})
+		return nil, source.ErrRateLimited
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("unexpected status: %d", resp.StatusCode)
 	}
 
-	doc, err := goquery.NewDocumentFromReader(resp.Body)
+	body, err := source.ReadBody(resp.Body, 4<<20)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("parse html: %w", err)
 	}
@@ -242,7 +270,9 @@ func (c *Collector) fetchCatalog(ctx context.Context) ([]catalogProblem, error) 
 
 // fetchProblemPage загружает HTML-страницу задачи.
 func (c *Collector) fetchProblemPage(ctx context.Context, slug string) (string, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return "", err
+	}
 
 	pageURL := fmt.Sprintf("%s/problem/%s", c.baseURL, slug)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
@@ -262,13 +292,13 @@ func (c *Collector) fetchProblemPage(ctx context.Context, slug string) (string, 
 		return "", errNotFound{url: pageURL}
 	}
 	if resp.StatusCode == http.StatusTooManyRequests {
-		return "", errRateLimited{retryAfter: parseRetryAfter(resp)}
+		return "", source.ErrRateLimited
 	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("unexpected status: %d for %s", resp.StatusCode, pageURL)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := source.ReadBody(resp.Body, 4<<20)
 	if err != nil {
 		return "", fmt.Errorf("read body: %w", err)
 	}
@@ -331,22 +361,6 @@ func (e errNotFound) Error() string {
 
 func isNotFound(err error) bool {
 	return strings.Contains(err.Error(), "not found:")
-}
-
-type errRateLimited struct {
-	retryAfter string
-}
-
-func (e errRateLimited) Error() string {
-	return fmt.Sprintf("rate limited, retry after: %s", e.retryAfter)
-}
-
-func parseRetryAfter(resp *http.Response) string {
-	if ra := resp.Header.Get("Retry-After"); ra != "" {
-		return ra
-	}
-
-	return "unknown"
 }
 
 // Compile-time check.

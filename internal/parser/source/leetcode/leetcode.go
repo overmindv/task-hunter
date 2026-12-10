@@ -47,8 +47,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -74,6 +74,11 @@ type httpClient interface {
 }
 
 // Collector собирает задачи с LeetCode.
+const (
+	maxScheduledProblems = 50
+	maxFavoriteProblems  = 100
+)
+
 type Collector struct {
 	id          domain.SourceID
 	client      httpClient
@@ -253,12 +258,18 @@ func (c *Collector) Collect(ctx context.Context) ([]domain.RawTask, error) {
 	// 2. Для каждой задачи загружаем детали
 	var tasks []domain.RawTask
 	for _, p := range problems {
+		if ctx.Err() != nil {
+			break
+		}
 		if _, seen := c.lastSlugs[p.TitleSlug]; seen {
 			continue // уже обработали
 		}
 
 		detail, err := c.fetchQuestionDetail(ctx, p.TitleSlug)
 		if err != nil {
+			if errors.Is(err, source.ErrRateLimited) {
+				break
+			}
 			slog.Warn("leetcode: failed to fetch question detail",
 				"slug", p.TitleSlug, "error", err)
 
@@ -325,8 +336,17 @@ func (c *Collector) CollectProblemListURL(ctx context.Context, rawURL string) ([
 	tasks := make([]domain.RawTask, 0, len(problems))
 	skipped := 0
 	for _, p := range problems {
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
 		detail, err := c.fetchQuestionDetail(ctx, p.TitleSlug)
 		if err != nil {
+			if ctx.Err() != nil {
+				return nil, false, ctx.Err()
+			}
+			if errors.Is(err, source.ErrRateLimited) {
+				return tasks, true, nil
+			}
 			slog.Warn("leetcode: failed to fetch problem list item detail",
 				"slug", p.TitleSlug, "error", err)
 			skipped++
@@ -355,7 +375,9 @@ func (c *Collector) CollectProblemListURL(ctx context.Context, rawURL string) ([
 // fetchFavoriteList получает набор задач leetcode problem-list через GraphQL.
 // Второе значение — hasMore: список длиннее выданной страницы.
 func (c *Collector) fetchFavoriteList(ctx context.Context, favoriteSlug string) ([]lcProblemBrief, bool, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return nil, false, err
+	}
 
 	body, err := c.doGQL(ctx, gqlRequest{
 		Query: favoriteListQuery,
@@ -375,7 +397,9 @@ func (c *Collector) fetchFavoriteList(ctx context.Context, favoriteSlug string) 
 		return nil, false, fmt.Errorf("graphql errors: %v", resp.Errors)
 	}
 
-	return resp.Data.FavoriteQuestionList.Questions, resp.Data.FavoriteQuestionList.HasMore, nil
+	list := resp.Data.FavoriteQuestionList
+
+	return list.Questions[:min(len(list.Questions), maxFavoriteProblems)], list.HasMore || len(list.Questions) > maxFavoriteProblems, nil
 }
 
 // isSlug разрешает безопасные slug из букв, цифр, дефиса и подчёркивания.
@@ -394,12 +418,14 @@ func isSlug(value string) bool {
 
 // fetchProblemset получает список задач через GraphQL.
 func (c *Collector) fetchProblemset(ctx context.Context) ([]lcProblemBrief, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return nil, err
+	}
 
 	body, err := c.doGQL(ctx, gqlRequest{
 		Query: problemsetQuery,
 		Variables: map[string]int{
-			"limit": 50,
+			"limit": maxScheduledProblems,
 			"skip":  0,
 		},
 	})
@@ -416,12 +442,16 @@ func (c *Collector) fetchProblemset(ctx context.Context) ([]lcProblemBrief, erro
 		return nil, fmt.Errorf("graphql errors: %v", resp.Errors)
 	}
 
-	return resp.Data.ProblemsetQuestionList.Questions, nil
+	questions := resp.Data.ProblemsetQuestionList.Questions
+
+	return questions[:min(len(questions), maxScheduledProblems)], nil
 }
 
 // fetchQuestionDetail получает детали задачи через GraphQL.
 func (c *Collector) fetchQuestionDetail(ctx context.Context, titleSlug string) (*lcQuestionDetail, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return nil, err
+	}
 
 	body, err := c.doGQL(ctx, gqlRequest{
 		Query: questionQuery,
@@ -479,7 +509,7 @@ func (c *Collector) doGQL(ctx context.Context, req gqlRequest) ([]byte, error) {
 		return nil, fmt.Errorf("unexpected status: %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := source.ReadBody(resp.Body, 4<<20)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
 	}

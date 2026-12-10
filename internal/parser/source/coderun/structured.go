@@ -140,6 +140,10 @@ func parseEmbeddedProblem(pageHTML, slug string) (embeddedProblem, error) {
 
 // fetchExamples загружает только опубликованные примеры ввода и вывода.
 func (c *Collector) fetchExamples(ctx context.Context, problem embeddedProblem) ([]domain.Example, error) {
+	const maxSamples = 20
+	if len(problem.Statements.Samples) > maxSamples {
+		return nil, fmt.Errorf("problem has more than %d public examples", maxSamples)
+	}
 	examples := make([]domain.Example, 0, len(problem.Statements.Samples))
 	for index, sample := range problem.Statements.Samples {
 		input, err := c.fetchResource(ctx, sample.Input.S3File.URL)
