@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 env:
-  GO_VERSION: "1.26"
+  GO_VERSION: "1.27.4"
   COMPONENT_TEST_DSN: "postgres://parser:parser@localhost:5432/diploma_test?sslmode=disable"
   PARSER_SCHEDULE_COLLECTCRON: "0 */6 * * *"
 
