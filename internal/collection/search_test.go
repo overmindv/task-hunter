@@ -69,7 +69,7 @@ func TestTaskSearchRejectsUnauthenticated(t *testing.T) {
 	t.Parallel()
 
 	mux := http.NewServeMux()
-	Register(mux, nil, nil, "token", nil, 1, "")
+	Register(mux, nil, nil, "token", nil, 1)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/v1/admin/task-search?q=graphs", nil))
 	if w.Code != 401 {

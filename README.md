@@ -20,7 +20,7 @@
 
 ## HTTP API
 
-Сервис запускается через каркас `parker`: `GET /health`, `GET /ready` (готовность включает PostgreSQL и, при включённом Telegram, готовность MTProto session), `GET /metrics` и middleware предоставляет parker. Сам сервис регистрирует только:
+Сервис запускается через каркас `parker`: `GET /health`, `GET /ready` (готовность PostgreSQL), `GET /metrics` и middleware предоставляет parker. Сам сервис регистрирует только:
 
 - `GET /v1/admin/collection-sources`
 - `POST /v1/admin/collection-jobs` — ответ `202 Accepted`
@@ -47,7 +47,7 @@ PostgreSQL component tests запускаются отдельно команд�
 
 Полный локальный стек запускается одной командой `make up` из репозитория `infra`. Telegram там по умолчанию выключен и не нужен для readiness; подключение MTProto описано в инфраструктурном README.
 
-Подготовка закрытого MTProto session описана в [docs/telegram-session.md](docs/telegram-session.md). Интегрированный локальный запуск находится в репозитории `infra`.
+Для дополнительного Telegram-сбора используйте отдельную сборку и [инструкцию по входу](docs/telegram-session.md). Обычный локальный стек из `infra` собирает задачи с сайтов.
 
 Открытые примеры ввода и ожидаемого вывода сохраняются. Скрытые judge-тесты и эталонные решения сайты не публикуют, поэтому сервис их не извлекает и не пытается обходить ограничения источников.
 

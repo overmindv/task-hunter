@@ -225,3 +225,12 @@ func TestValidateRuntimeRequiresEnabledTelegram(t *testing.T) {
 		t.Fatal("expected enabled Telegram without credentials to fail")
 	}
 }
+
+func TestLoadIgnoresMalformedOptionalTelegramSettings(t *testing.T) {
+	t.Setenv("PARSER_TELEGRAM_ENABLED", "true")
+	t.Setenv("PARSER_TELEGRAM_APIID", "invalid")
+	cfg, err := Load()
+	if err != nil || cfg.Telegram.Enabled {
+		t.Fatalf("malformed Telegram settings blocked the core configuration: %v", err)
+	}
+}

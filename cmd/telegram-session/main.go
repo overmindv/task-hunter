@@ -10,10 +10,12 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/telegram/auth"
 	"github.com/gotd/td/tg"
+	"github.com/overmindv/task-hunter/internal/telegramsession"
 )
 
 // main выполняет интерактивную авторизацию, не печатая session или credentials.
@@ -28,6 +30,10 @@ func main() {
 	sessionPath := os.Getenv("TELEGRAM_SESSION_PATH")
 	if apiHash == "" || phone == "" || sessionPath == "" {
 		fail("TELEGRAM_API_HASH, TELEGRAM_PHONE и TELEGRAM_SESSION_PATH обязательны")
+	}
+
+	if checkErr := telegramsession.CheckFile(sessionPath, false); checkErr != nil {
+		fail(checkErr.Error())
 	}
 
 	client := telegram.NewClient(apiID, apiHash, telegram.Options{
@@ -63,10 +69,15 @@ func main() {
 		return auth.NewFlow(authenticator, auth.SendCodeOptions{}).Run(ctx, client.Auth())
 	})
 	if err != nil {
-		fail(err.Error())
+		var cooldown telegramsession.Cooldown
+		fail(cooldown.Report(err, time.Now()).Error())
 	}
 
-	fmt.Printf("Session сохранена: %s\n", sessionPath)
+	if checkErr := telegramsession.CheckFile(sessionPath, true); checkErr != nil {
+		fail(checkErr.Error())
+	}
+
+	fmt.Println("Сеанс Telegram сохранён.")
 }
 
 // fail завершает утилиту без stack trace и вывода секретов.
