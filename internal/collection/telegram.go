@@ -11,7 +11,11 @@ import (
 
 	"github.com/gotd/td/telegram"
 	"github.com/gotd/td/tg"
+	"github.com/overmindv/task-hunter/internal/telegramsession"
 )
+
+// TelegramAvailable сообщает, включён ли MTProto в сборку.
+const TelegramAvailable = true
 
 // TelegramMessage содержит только поля публикации, необходимые worker'у.
 type TelegramMessage struct {
@@ -31,6 +35,7 @@ type MTProtoReader struct {
 	apiID       int
 	apiHash     string
 	sessionPath string
+	cooldown    telegramsession.Cooldown
 }
 
 // NewMTProtoReader создаёт MTProto-клиент, не выполняя сетевых запросов.
@@ -48,6 +53,13 @@ func (r *MTProtoReader) ReadRange(ctx context.Context, channel string, from, to 
 		return nil, fmt.Errorf("telegram MTProto configuration is incomplete")
 	}
 
+	if err := r.cooldown.Blocked(time.Now()); err != nil {
+		return nil, err
+	}
+	if err := telegramsession.CheckFile(r.sessionPath, true); err != nil {
+		return nil, err
+	}
+
 	client := telegram.NewClient(r.apiID, r.apiHash, telegram.Options{
 		SessionStorage: &telegram.FileSessionStorage{Path: r.sessionPath},
 	})
@@ -59,7 +71,7 @@ func (r *MTProtoReader) ReadRange(ctx context.Context, channel string, from, to 
 			return fmt.Errorf("read Telegram authorization status: %w", err)
 		}
 		if !status.Authorized {
-			return fmt.Errorf("telegram session is not authorized")
+			return telegramsession.ErrRevoked
 		}
 		resolved, err := client.API().ContactsResolveUsername(runCtx, &tg.ContactsResolveUsernameRequest{
 			Username: strings.TrimPrefix(channel, "@"),
@@ -130,7 +142,7 @@ func (r *MTProtoReader) ReadRange(ctx context.Context, channel string, from, to 
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("collect Telegram channel %s: %w", channel, err)
+		return nil, r.cooldown.Report(err, time.Now())
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
 	if len(items) > limit {

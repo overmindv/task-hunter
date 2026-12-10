@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// TelegramAvailable сообщает, включён ли MTProto в сборку.
+const TelegramAvailable = false
+
 // TelegramMessage содержит только поля публикации, необходимые worker'у.
 // Структура дублирует реальную (internal/collection/telegram.go), которая
 // компилируется только с тегом //go:build telegram. Здесь живёт заглушка

@@ -238,6 +238,9 @@ func (w *Worker) collectCandidates(ctx context.Context, job Job, source JobSourc
 
 // collectTelegram учитывает checkpoint только для планового и bootstrap-сбора.
 func (w *Worker) collectTelegram(ctx context.Context, job Job, source JobSource) ([]Candidate, error) {
+	if w.telegram == nil {
+		return nil, fmt.Errorf("сбор из Telegram выключен")
+	}
 	if job.PublishedFrom == nil || job.PublishedTo == nil {
 		return nil, fmt.Errorf("telegram job has no publication range")
 	}

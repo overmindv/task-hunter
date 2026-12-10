@@ -10,6 +10,7 @@ package config
 
 import (
 	"fmt"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ type Config struct {
 	Tasks    TasksConfig   `envconfig:"TASKS"`
 	Security SecurityConfig
 	Worker   WorkerConfig
-	Telegram TelegramConfig
+	Telegram TelegramConfig `ignored:"true"`
 	Website  WebsiteConfig
 }
 
@@ -63,7 +64,7 @@ type WorkerConfig struct {
 
 // TelegramConfig задаёт MTProto и allowlist каналов.
 type TelegramConfig struct {
-	Enabled     bool     `envconfig:"ENABLED" default:"true"`
+	Enabled     bool     `envconfig:"ENABLED" default:"false"`
 	APIID       int      `envconfig:"APIID" default:"0"`
 	APIHash     string   `envconfig:"APIHASH" default:""`
 	SessionPath string   `envconfig:"SESSIONPATH" default:"/var/lib/task-hunter/telegram.session"`
@@ -142,6 +143,10 @@ func Load() (*Config, error) {
 	if err := envconfig.Process("PARSER", &cfg); err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
 	}
+	if err := envconfig.Process("PARSER_TELEGRAM", &cfg.Telegram); err != nil {
+		cfg.Telegram = TelegramConfig{}
+		slog.Warn("ошибка в настройках Telegram; сбор с сайтов доступен")
+	}
 	for index := range cfg.Telegram.Channels {
 		cfg.Telegram.Channels[index] = strings.TrimPrefix(strings.TrimSpace(cfg.Telegram.Channels[index]), "@")
 	}
@@ -188,9 +193,6 @@ func (c *Config) ValidateRuntime() error {
 	if c.Security.GatewayToken == "" {
 		return fmt.Errorf("PARSER_SECURITY_GATEWAYTOKEN is required")
 	}
-	if c.Telegram.Enabled && (c.Telegram.APIID == 0 || c.Telegram.APIHash == "" || c.Telegram.SessionPath == "" || len(c.Telegram.Channels) == 0) {
-		return fmt.Errorf("telegram API credentials, session path and channels are required")
-	}
 	if c.Worker.DefaultLimit < 1 || c.Worker.DefaultLimit > 500 {
 		return fmt.Errorf("PARSER_WORKER_DEFAULTLIMIT must be between 1 and 500")
 	}
@@ -207,8 +209,16 @@ func (c *Config) ValidateRuntime() error {
 		return fmt.Errorf("PARSER_WEBSITE_CODEFORCESREADERURL must be a public HTTPS base URL without credentials, query or fragment")
 	}
 
+	return c.ValidateTelegram()
+}
+
+// ValidateTelegram изолирует конфигурацию дополнительного источника от основного запуска.
+func (c *Config) ValidateTelegram() error {
 	if !c.Telegram.Enabled {
 		return nil
+	}
+	if c.Telegram.APIID == 0 || c.Telegram.APIHash == "" || c.Telegram.SessionPath == "" || len(c.Telegram.Channels) == 0 {
+		return fmt.Errorf("telegram API credentials, session path and channels are required")
 	}
 
 	seenChannels := make(map[string]struct{}, len(c.Telegram.Channels))

@@ -23,7 +23,6 @@ type HTTPHandler struct {
 	allowedChannels []string
 	allowedSet      map[string]struct{}
 	defaultLimit    int
-	sessionPath     string
 }
 
 // Router описывает минимальный контракт HTTP-роутера (parker.HTTPServer или *http.ServeMux в тестах).
@@ -34,7 +33,7 @@ type Router interface {
 
 // Register регистрирует защищённый admin API очереди на роутер parker.
 // Liveness/readiness/metrics/middleware предоставляет parker.
-func Register(router Router, store *Store, logger *slog.Logger, gatewayToken string, channels []string, defaultLimit int, sessionPath string) {
+func Register(router Router, store *Store, logger *slog.Logger, gatewayToken string, channels []string, defaultLimit int) {
 	allowedSet := make(map[string]struct{}, len(channels))
 	allowedChannels := make([]string, 0, len(channels))
 
@@ -54,7 +53,6 @@ func Register(router Router, store *Store, logger *slog.Logger, gatewayToken str
 		allowedChannels: allowedChannels,
 		allowedSet:      allowedSet,
 		defaultLimit:    defaultLimit,
-		sessionPath:     sessionPath,
 	}
 
 	search := newTaskSearch()
