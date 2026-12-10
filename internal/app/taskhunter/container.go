@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/overmindv/parker"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/overmindv/task-hunter/config"
 	"github.com/overmindv/task-hunter/internal/collection"
@@ -50,7 +52,14 @@ func Build(app *parker.App) error {
 		return fmt.Errorf("read worker hostname: %w", err)
 	}
 
-	worker := collection.NewWorker(store, telegramReader, websiteReader, sink, hostname, cfg.Worker.PollInterval, cfg.Worker.Lease)
+	registry := prometheus.NewRegistry()
+	quality, err := collection.NewParserQuality(registry.Register, app.Logger())
+	if err != nil {
+		return fmt.Errorf("register parser quality metrics: %w", err)
+	}
+	app.HTTP().Handle("GET /metrics/parser", promhttp.HandlerFor(registry, promhttp.HandlerOpts{}))
+	worker := collection.NewWorker(store, telegramReader, websiteReader, sink, hostname, cfg.Worker.PollInterval, cfg.Worker.Lease).
+		WithParserQuality(quality)
 	scheduler := collection.NewScheduler(store, channels, cfg.Worker.DefaultLimit, cfg.Worker.Bootstrap, cfg.Schedule.CollectCron)
 	collection.Register(app.HTTP(), store, app.Logger(), cfg.Security.GatewayToken, channels, cfg.Worker.DefaultLimit)
 
