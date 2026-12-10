@@ -231,9 +231,15 @@ func TestCreateCollector(t *testing.T) {
 
 	cfg := &config.Config{
 		Sources: config.SourcesConfig{
-			Codeforces: config.SourceConfig{Enabled: true},
-			CodeRun:    config.SourceConfig{Enabled: true},
-			LeetCode:   config.SourceConfig{Enabled: true},
+			Codeforces: config.SourceConfig{
+				Enabled: true,
+			},
+			CodeRun: config.SourceConfig{
+				Enabled: true,
+			},
+			LeetCode: config.SourceConfig{
+				Enabled: true,
+			},
 		},
 	}
 

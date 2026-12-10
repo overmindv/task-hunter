@@ -33,9 +33,24 @@ func scheduledDelivery(t *testing.T, store *Store) (Job, fixtureTelegram) {
 		t.Fatal(err)
 	}
 	return job, fixtureTelegram{
-		{ID: 21, PublishedAt: from.Add(3 * time.Minute), Text: "Find the smallest queue element.", URL: "https://t.me/test-channel/21"},
-		{ID: 10, PublishedAt: from.Add(time.Minute), Text: "Find the first queue element.", URL: "https://t.me/test-channel/10"},
-		{ID: 15, PublishedAt: from.Add(2 * time.Minute), Text: "Find the last queue element.", URL: "https://t.me/test-channel/15"},
+		{
+			ID:          21,
+			PublishedAt: from.Add(3 * time.Minute),
+			Text:        "Find the smallest queue element.",
+			URL:         "https://t.me/test-channel/21",
+		},
+		{
+			ID:          10,
+			PublishedAt: from.Add(time.Minute),
+			Text:        "Find the first queue element.",
+			URL:         "https://t.me/test-channel/10",
+		},
+		{
+			ID:          15,
+			PublishedAt: from.Add(2 * time.Minute),
+			Text:        "Find the last queue element.",
+			URL:         "https://t.me/test-channel/15",
+		},
 	}
 }
 
@@ -54,9 +69,18 @@ func TestDeliveryResumesAfterWorkerStops(t *testing.T) {
 				t.Fatalf("unexpected first delivery: %v", items)
 			}
 			return []ImportResult{
-				{ExternalID: items[2].ExternalID, Status: statusDuplicate},
-				{ExternalID: items[1].ExternalID, Status: statusImportError},
-				{ExternalID: items[0].ExternalID, Status: statusImported},
+				{
+					ExternalID: items[2].ExternalID,
+					Status:     statusDuplicate,
+				},
+				{
+					ExternalID: items[1].ExternalID,
+					Status:     statusImportError,
+				},
+				{
+					ExternalID: items[0].ExternalID,
+					Status:     statusImported,
+				},
 			}, nil
 		}
 		cancel()
@@ -73,7 +97,10 @@ func TestDeliveryResumesAfterWorkerStops(t *testing.T) {
 		if len(items) != 1 || items[0].ExternalID != "test-channel:15" || items[0].Statement == "" {
 			t.Fatalf("only the unacknowledged candidate should be replayed: %v", items)
 		}
-		return []ImportResult{{ExternalID: items[0].ExternalID, Status: statusImported}}, nil
+		return []ImportResult{{
+			ExternalID: items[0].ExternalID,
+			Status:     statusImported,
+		}}, nil
 	})
 	// После перезапуска источник уже можно не читать. Нужный payload хранится в PostgreSQL.
 	if err := NewWorker(store, nil, nil, second, "second", time.Second, time.Minute).runNext(t.Context()); err != nil {
@@ -111,7 +138,10 @@ func TestDeliveryLeavesCheckpointBeforePersistentGap(t *testing.T) {
 			case "test-channel:21":
 				status = statusImported
 			}
-			results = append(results, ImportResult{ExternalID: item.ExternalID, Status: status})
+			results = append(results, ImportResult{
+				ExternalID: item.ExternalID,
+				Status:     status,
+			})
 		}
 		calls = append(calls, ids)
 
@@ -155,7 +185,10 @@ func TestDeliveryLeavesCheckpointBeforePersistentGap(t *testing.T) {
 			t.Fatalf("rescheduled job should retry the unresolved candidate: %v", items)
 		}
 
-		return []ImportResult{{ExternalID: items[0].ExternalID, Status: statusImported}}, nil
+		return []ImportResult{{
+			ExternalID: items[0].ExternalID,
+			Status:     statusImported,
+		}}, nil
 	})
 	if err = NewWorker(store, nil, nil, recovered, "recovered", time.Second, time.Minute).runNext(t.Context()); err != nil {
 		t.Fatal(err)

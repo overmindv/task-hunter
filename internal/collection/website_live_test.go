@@ -28,9 +28,22 @@ func TestLiveWebsiteExamples(t *testing.T) {
 		title       string
 		firstOutput string
 	}{
-		{source: sourceCodeRun, url: "https://coderun.yandex.ru/problem/knight-move", title: "ход конем"},
-		{source: sourceLeetCode, url: "https://leetcode.com/problems/two-sum", title: "two sum", firstOutput: "[0,1]"},
-		{source: sourceCodeforces, url: "https://codeforces.com/problemset/problem/1/A", title: "theater square"},
+		{
+			source: sourceCodeRun,
+			url:    "https://coderun.yandex.ru/problem/knight-move",
+			title:  "ход конем",
+		},
+		{
+			source:      sourceLeetCode,
+			url:         "https://leetcode.com/problems/two-sum",
+			title:       "two sum",
+			firstOutput: "[0,1]",
+		},
+		{
+			source: sourceCodeforces,
+			url:    "https://codeforces.com/problemset/problem/1/A",
+			title:  "theater square",
+		},
 	}
 	for _, test := range tests {
 		t.Run(test.source, func(t *testing.T) {

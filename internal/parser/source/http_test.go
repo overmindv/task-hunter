@@ -54,8 +54,10 @@ func TestSourceCooldownBlocksSubsequentRequests(t *testing.T) {
 		calls++
 
 		return &http.Response{
-			StatusCode: http.StatusTooManyRequests, Request: req, Body: io.NopCloser(strings.NewReader("")),
-			Header: http.Header{"Retry-After": {"15"}},
+			StatusCode: http.StatusTooManyRequests,
+			Request:    req,
+			Body:       io.NopCloser(strings.NewReader("")),
+			Header:     http.Header{"Retry-After": {"15"}},
 		}, nil
 	})
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+hostname, nil)

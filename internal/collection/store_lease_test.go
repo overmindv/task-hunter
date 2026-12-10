@@ -70,7 +70,11 @@ func leaseTestStore(t *testing.T) *Store {
 // newLeaseTestJob создаёт ручное задание без внешних запросов.
 func newLeaseTestJob(t *testing.T, s *Store) Job {
 	t.Helper()
-	job, err := s.CreateManual(context.Background(), uuid.New(), CreateInput{IdempotencyKey: uuid.New(), TelegramChannels: []string{"test-channel"}, MaxItemsPerSource: 10})
+	job, err := s.CreateManual(context.Background(), uuid.New(), CreateInput{
+		IdempotencyKey:    uuid.New(),
+		TelegramChannels:  []string{"test-channel"},
+		MaxItemsPerSource: 10,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +128,8 @@ func TestClaimFencesStaleWrites(t *testing.T) {
 	result.ImportedTotal = 2
 	const checkpointID int64 = 1<<32 + 2
 	checkpoint := Checkpoint{
-		SourceID: result.SourceID, LastMessageID: checkpointID,
+		SourceID:        result.SourceID,
+		LastMessageID:   checkpointID,
 		LastPublishedAt: time.Date(2026, 11, 29, 12, 0, 0, 123456000, time.UTC),
 	}
 	if err = s.FinishSource(ctx, *current, result); err != nil {
@@ -216,7 +221,9 @@ func TestExpiredClaimCannotWrite(t *testing.T) {
 }
 
 // cancelWebsiteReader ждёт отмены контекста, не обращаясь к внешнему источнику.
-type cancelWebsiteReader struct{ started chan struct{} }
+type cancelWebsiteReader struct {
+	started chan struct{}
+}
 
 func (r *cancelWebsiteReader) ReadURL(ctx context.Context, _, _ string) (WebsiteBatch, error) {
 	close(r.started)
@@ -235,17 +242,38 @@ func TestWorkerCancelsAfterRenewalFailure(t *testing.T) {
 			s := leaseTestStore(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			job, err := s.CreateManual(ctx, uuid.New(), CreateInput{IdempotencyKey: uuid.New(), WebsiteURLs: []string{"https://leetcode.com/problems/two-sum/"}, MaxItemsPerSource: 10})
+			job, err := s.CreateManual(ctx, uuid.New(), CreateInput{
+				IdempotencyKey:    uuid.New(),
+				WebsiteURLs:       []string{"https://leetcode.com/problems/two-sum/"},
+				MaxItemsPerSource: 10,
+			})
 			if err != nil {
 				t.Fatal(err)
 			}
-			reader := &cancelWebsiteReader{started: make(chan struct{})}
+			reader := &cancelWebsiteReader{
+				started: make(chan struct{}),
+			}
 			worker := NewWorker(s, nil, reader, nil, "worker", time.Second, 300*time.Millisecond)
 			started := reader.started
 			if failure == failureImport {
-				sink := &cancelCandidateSink{started: make(chan struct{})}
+				sink := &cancelCandidateSink{
+					started: make(chan struct{}),
+				}
 				worker.sink = sink
-				worker.websites = &stubWebsiteReader{batch: WebsiteBatch{RawTasks: []domain.RawTask{{Source: domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite}, SourceURL: "https://leetcode.com/problems/two-sum/", Title: "Two sum", Statement: "Find two numbers in the array."}}}}
+				worker.websites = &stubWebsiteReader{
+					batch: WebsiteBatch{
+						RawTasks: []domain.RawTask{{
+							Source: domain.Source{
+								ID:   domain.SourceLeetCode,
+								Name: "LeetCode",
+								Type: domain.SourceTypeWebsite,
+							},
+							SourceURL: "https://leetcode.com/problems/two-sum/",
+							Title:     "Two sum",
+							Statement: "Find two numbers in the array.",
+						}},
+					},
+				}
 				started = sink.started
 			}
 			done := make(chan error, 1)
@@ -297,7 +325,9 @@ func TestWorkerCancelsAfterRenewalFailure(t *testing.T) {
 }
 
 // cancelCandidateSink имитирует запрос импорта, ожидающий отмены контекста.
-type cancelCandidateSink struct{ started chan struct{} }
+type cancelCandidateSink struct {
+	started chan struct{}
+}
 
 func (s *cancelCandidateSink) Import(ctx context.Context, _ []Candidate) ([]ImportResult, error) {
 	close(s.started)
@@ -346,7 +376,10 @@ func TestLeaseExpiresWhileWaitingForLock(t *testing.T) {
 }
 
 // releaseWebsiteReader удерживает сбор до явного завершения сценария.
-type releaseWebsiteReader struct{ started, release chan struct{} }
+type releaseWebsiteReader struct {
+	started chan struct{}
+	release chan struct{}
+}
 
 func (r *releaseWebsiteReader) ReadURL(ctx context.Context, _, _ string) (WebsiteBatch, error) {
 	close(r.started)
@@ -365,11 +398,18 @@ func TestWorkerRenewsAndCompletes(t *testing.T) {
 	s := leaseTestStore(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	job, err := s.CreateManual(ctx, uuid.New(), CreateInput{IdempotencyKey: uuid.New(), WebsiteURLs: []string{"https://leetcode.com/problems/two-sum/"}, MaxItemsPerSource: 10})
+	job, err := s.CreateManual(ctx, uuid.New(), CreateInput{
+		IdempotencyKey:    uuid.New(),
+		WebsiteURLs:       []string{"https://leetcode.com/problems/two-sum/"},
+		MaxItemsPerSource: 10,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	reader := &releaseWebsiteReader{started: make(chan struct{}), release: make(chan struct{})}
+	reader := &releaseWebsiteReader{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
 	worker := NewWorker(s, nil, reader, nil, "worker", time.Second, 300*time.Millisecond)
 	done := make(chan error, 1)
 	go func() { done <- worker.runNext(ctx) }()

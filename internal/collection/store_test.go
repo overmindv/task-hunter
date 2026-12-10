@@ -20,8 +20,9 @@ func TestCreateManualIsAtomicAndIdempotent(t *testing.T) {
 	ctx := context.Background()
 	actor := uuid.New()
 	input := CreateInput{
-		IdempotencyKey: uuid.New(), MaxItemsPerSource: 10,
-		TelegramChannels: []string{"first", "first"},
+		IdempotencyKey:    uuid.New(),
+		MaxItemsPerSource: 10,
+		TelegramChannels:  []string{"first", "first"},
 	}
 	if _, err := store.CreateManual(ctx, actor, input); err == nil {
 		t.Fatal("duplicate source was accepted")
@@ -132,8 +133,9 @@ func TestFinishJobAndNotifications(t *testing.T) {
 	ctx := context.Background()
 	actor := uuid.New()
 	input := CreateInput{
-		IdempotencyKey: uuid.New(), MaxItemsPerSource: 10,
-		TelegramChannels: []string{"done", "unavailable"},
+		IdempotencyKey:    uuid.New(),
+		MaxItemsPerSource: 10,
+		TelegramChannels:  []string{"done", "unavailable"},
 	}
 	created, err := store.CreateManual(ctx, actor, input)
 	if err != nil {
@@ -199,11 +201,20 @@ func TestListRejectsNegativePagination(t *testing.T) {
 	store := leaseTestStore(t)
 	ctx := context.Background()
 	for _, page := range []struct {
-		limit, offset int
-		sqlState      string
+		limit    int
+		offset   int
+		sqlState string
 	}{
-		{limit: -1, offset: 0, sqlState: "2201W"},
-		{limit: 10, offset: -1, sqlState: "2201X"},
+		{
+			limit:    -1,
+			offset:   0,
+			sqlState: "2201W",
+		},
+		{
+			limit:    10,
+			offset:   -1,
+			sqlState: "2201X",
+		},
 	} {
 		_, err := store.List(ctx, uuid.Nil, false, page.limit, page.offset)
 		var pgErr *pgconn.PgError

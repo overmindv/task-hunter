@@ -227,17 +227,32 @@ func TestCollect_WithProblemset(t *testing.T) {
 	}
 	handler := &customHandler{
 		responses: []mockResponse{
-			{statusCode: 200, body: readFixture(t, "problemset.json")},
-			{statusCode: 200, body: readFixture(t, "problem_two_sum.json")},
-			{statusCode: 200, body: readFixture(t, "problem_add_two_numbers.json")},
-			{statusCode: 200, body: `{"data":{"question":{"questionId":"23","title":"Merge k Sorted Lists","titleSlug":"merge-k-sorted-lists","difficulty":"Hard","content":"<p>Merge sorted lists.</p>"}}}`},
+			{
+				statusCode: 200,
+				body:       readFixture(t, "problemset.json"),
+			},
+			{
+				statusCode: 200,
+				body:       readFixture(t, "problem_two_sum.json"),
+			},
+			{
+				statusCode: 200,
+				body:       readFixture(t, "problem_add_two_numbers.json"),
+			},
+			{
+				statusCode: 200,
+				body:       `{"data":{"question":{"questionId":"23","title":"Merge k Sorted Lists","titleSlug":"merge-k-sorted-lists","difficulty":"Hard","content":"<p>Merge sorted lists.</p>"}}}`,
+			},
 		},
 	}
 
 	c := NewCollector(domain.SourceLeetCode, &callTrackingClient{
 		fn: func(req *http.Request) (*http.Response, error) {
 			if handler.index >= len(handler.responses) {
-				return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(""))}, nil
+				return &http.Response{
+					StatusCode: 404,
+					Body:       io.NopCloser(strings.NewReader("")),
+				}, nil
 			}
 			resp := handler.responses[handler.index]
 			handler.index++
@@ -397,7 +412,9 @@ func TestCollect_Deduplication(t *testing.T) {
 func TestCollect_Forbidden(t *testing.T) {
 	t.Parallel()
 
-	mock := &mockHTTPClient{blockAll: true}
+	mock := &mockHTTPClient{
+		blockAll: true,
+	}
 
 	c := NewCollector(domain.SourceLeetCode, mock)
 	c.WithMinInterval(time.Millisecond)
@@ -449,20 +466,32 @@ func TestCollectProblemListURL(t *testing.T) {
 		body string
 	}
 	responses := []response{
-		{body: readFixture(t, "problem_list.json")},            // favorite list
-		{body: readFixture(t, "problem_two_sum.json")},         // two-sum
-		{body: readFixture(t, "problem_add_two_numbers.json")}, // add-two-numbers
+		{
+			body: readFixture(t, "problem_list.json"),
+		}, // favorite list
+		{
+			body: readFixture(t, "problem_two_sum.json"),
+		}, // two-sum
+		{
+			body: readFixture(t, "problem_add_two_numbers.json"),
+		}, // add-two-numbers
 	}
 	index := 0
 	mock := &callTrackingClient{
 		fn: func(req *http.Request) (*http.Response, error) {
 			if index >= len(responses) {
-				return &http.Response{StatusCode: 404, Body: io.NopCloser(strings.NewReader(""))}, nil
+				return &http.Response{
+					StatusCode: 404,
+					Body:       io.NopCloser(strings.NewReader("")),
+				}, nil
 			}
 			body := responses[index].body
 			index++
 
-			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			return &http.Response{
+				StatusCode: 200,
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
 		},
 	}
 
@@ -515,12 +544,17 @@ func TestCollectProblemListURLMarksIncompleteOnHasMore(t *testing.T) {
 	const page = `{"data":{"favoriteQuestionList":{"hasMore":true,"questions":[{"title":"Two Sum","titleSlug":"two-sum","difficulty":"EASY","topicTags":[]}]}}}`
 	responses := []string{page, readFixture(t, "problem_two_sum.json")}
 	index := 0
-	mock := &callTrackingClient{fn: func(*http.Request) (*http.Response, error) {
-		body := responses[index]
-		index++
+	mock := &callTrackingClient{
+		fn: func(*http.Request) (*http.Response, error) {
+			body := responses[index]
+			index++
 
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
-	}}
+			return &http.Response{
+				StatusCode: 200,
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		},
+	}
 	c := NewCollector(domain.SourceLeetCode, mock)
 	c.WithMinInterval(time.Millisecond)
 
@@ -547,19 +581,27 @@ func TestCollectProblemListURLMarksIncompleteWhenDetailFails(t *testing.T) {
 		"",
 	}
 	index := 0
-	mock := &callTrackingClient{fn: func(*http.Request) (*http.Response, error) {
-		if index >= len(responses) {
-			return &http.Response{StatusCode: 500, Body: io.NopCloser(strings.NewReader(""))}, nil
-		}
-		body := responses[index]
-		index++
-		status := 200
-		if body == "" {
-			status = 500
-		}
+	mock := &callTrackingClient{
+		fn: func(*http.Request) (*http.Response, error) {
+			if index >= len(responses) {
+				return &http.Response{
+					StatusCode: 500,
+					Body:       io.NopCloser(strings.NewReader("")),
+				}, nil
+			}
+			body := responses[index]
+			index++
+			status := 200
+			if body == "" {
+				status = 500
+			}
 
-		return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body))}, nil
-	}}
+			return &http.Response{
+				StatusCode: status,
+				Body:       io.NopCloser(strings.NewReader(body)),
+			}, nil
+		},
+	}
 	c := NewCollector(domain.SourceLeetCode, mock)
 	c.WithMinInterval(time.Millisecond)
 

@@ -22,7 +22,10 @@ func newFastCollector(id domain.SourceID, client tgClient, channels []string) (*
 
 // mockTGClient — мок MTProto-клиента для тестов.
 type mockTGClient struct {
-	channels    map[string]struct{ id, accessHash int64 }
+	channels map[string]struct {
+		id         int64
+		accessHash int64
+	}
 	messages    map[string][]MessageInfo // channel → messages
 	callOrder   []string
 	connectErr  error
@@ -32,7 +35,10 @@ type mockTGClient struct {
 
 func newMockTGClient() *mockTGClient {
 	return &mockTGClient{
-		channels: make(map[string]struct{ id, accessHash int64 }),
+		channels: make(map[string]struct {
+			id         int64
+			accessHash int64
+		}),
 		messages: make(map[string][]MessageInfo),
 	}
 }
@@ -139,7 +145,13 @@ func TestConnect_ResolvesChannels(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 
 	collector, err := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
 	if err != nil {
@@ -186,7 +198,13 @@ func TestCollect_FirstCall(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
 	if err := collector.Connect(context.Background()); err != nil {
@@ -215,7 +233,13 @@ func TestCollect_Incremental(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
 	if err := collector.Connect(context.Background()); err != nil {
@@ -246,8 +270,20 @@ func TestCollect_MultipleChannels(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
-	mock.channels["postupashki_ml"] = struct{ id, accessHash int64 }{id: 789, accessHash: 101}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
+	mock.channels["postupashki_ml"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         789,
+		accessHash: 101,
+	}
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses", "postupashki_ml"})
 	if err := collector.Connect(context.Background()); err != nil {
@@ -270,7 +306,13 @@ func TestCollect_ErrorDoesntStop(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 	mock.messagesErr = fmt.Errorf("rate limit")
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
@@ -293,7 +335,13 @@ func TestCollect_MessageToRawTask(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
 	if err := collector.Connect(context.Background()); err != nil {
@@ -336,7 +384,13 @@ func TestClose(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
 
@@ -354,7 +408,13 @@ func TestSourceManagerIntegration(t *testing.T) {
 	t.Parallel()
 
 	mock := newMockTGClient()
-	mock.channels["algoses"] = struct{ id, accessHash int64 }{id: 123, accessHash: 456}
+	mock.channels["algoses"] = struct {
+		id         int64
+		accessHash int64
+	}{
+		id:         123,
+		accessHash: 456,
+	}
 
 	collector, _ := newFastCollector(domain.SourceTelegramAlgorithms, mock, []string{"algoses"})
 

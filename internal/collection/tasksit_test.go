@@ -28,7 +28,9 @@ func TestTasksClientRetriesTemporaryFailure(t *testing.T) {
 		return response(http.StatusOK, `{"items":[{"external_id":"source:1","status":"imported"}]}`), nil
 	})
 
-	results, err := client.Import(context.Background(), []Candidate{{ExternalID: "source:1"}})
+	results, err := client.Import(context.Background(), []Candidate{{
+		ExternalID: "source:1",
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,9 @@ func TestTasksClientDoesNotRetryRejectedBatch(t *testing.T) {
 
 		return response(http.StatusBadRequest, `{}`), nil
 	})
-	_, err := client.Import(t.Context(), []Candidate{{ExternalID: "test-candidate"}})
+	_, err := client.Import(t.Context(), []Candidate{{
+		ExternalID: "test-candidate",
+	}})
 	if calls != 1 || !errors.Is(err, errPermanentImport) {
 		t.Fatalf("permanent response was retried or misclassified: calls=%d err=%v", calls, err)
 	}

@@ -262,10 +262,12 @@ Output
 	Copy
 
 4`
-	mock := &mockHTTPClient{responses: map[string]string{
-		"https://codeforces.com/problemset/problem/1/A": "<html><script>enableJavaScript()</script></html>",
-		"https://reader.test/problemset/problem/1/A":    readerBody,
-	}}
+	mock := &mockHTTPClient{
+		responses: map[string]string{
+			"https://codeforces.com/problemset/problem/1/A": "<html><script>enableJavaScript()</script></html>",
+			"https://reader.test/problemset/problem/1/A":    readerBody,
+		},
+	}
 	collector := NewCollector(domain.SourceCodeforces, mock).WithReaderURL("https://reader.test").WithMinInterval(time.Millisecond)
 	raw, err := collector.CollectURL(context.Background(), "https://codeforces.com/problemset/problem/1/A")
 	if err != nil {
@@ -415,7 +417,9 @@ func TestCollectURLDoesNotUseReaderOnAccessDenied(t *testing.T) {
 		if html != "" {
 			responses["https://codeforces.com/problemset/problem/1/A"] = html
 		}
-		mock := &mockHTTPClient{responses: responses}
+		mock := &mockHTTPClient{
+			responses: responses,
+		}
 		collector := NewCollector(domain.SourceCodeforces, mock).WithMinInterval(time.Millisecond)
 		_, err := collector.CollectURL(t.Context(), "https://codeforces.com/problemset/problem/1/A")
 		_ = collector.Close()
@@ -429,7 +433,9 @@ func TestCollectURLKeepsRecognizedProblemWhenStatementIsMissing(t *testing.T) {
 	t.Parallel()
 	const url = "https://codeforces.com/problemset/problem/1/A"
 	const html = `<div class="problem-statement"><div class="header"><div class="title">A. Example</div></div></div>`
-	client := &mockHTTPClient{responses: map[string]string{url: html}}
+	client := &mockHTTPClient{
+		responses: map[string]string{url: html},
+	}
 	collector := NewCollector(domain.SourceCodeforces, client).WithMinInterval(time.Millisecond)
 	t.Cleanup(func() { _ = collector.Close() })
 

@@ -23,19 +23,36 @@ func TestWebsiteCandidatePreservesMissingStatementAndAttribution(t *testing.T) {
 		paidField string
 		accepted  bool
 	}{
-		{name: "public", paidField: ",\"isPaidOnly\":false", accepted: true},
-		{name: "paid", paidField: ",\"isPaidOnly\":true"},
-		{name: "unverified access"},
+		{
+			name:      "public",
+			paidField: ",\"isPaidOnly\":false",
+			accepted:  true,
+		},
+		{
+			name:      "paid",
+			paidField: ",\"isPaidOnly\":true",
+		},
+		{
+			name: "unverified access",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			client := &http.Client{Transport: statementResponse(tc.paidField)}
+			client := &http.Client{
+				Transport: statementResponse(tc.paidField),
+			}
 			adapter := leetcode.NewCollector(domain.SourceLeetCode, client).WithMinInterval(time.Millisecond)
 			t.Cleanup(func() { _ = adapter.Close() })
-			reader := &DirectWebsiteReader{leetcode: adapter}
+			reader := &DirectWebsiteReader{
+				leetcode: adapter,
+			}
 			worker := NewWorker(nil, nil, reader, nil, "test", time.Second, time.Minute)
-			candidates, _, err := worker.collectWebsite(t.Context(), Job{ID: uuid.New(), MaxItemsPerSource: 1}, JobSource{
-				SourceID: sourceLeetCode, URL: url,
+			candidates, _, err := worker.collectWebsite(t.Context(), Job{
+				ID:                uuid.New(),
+				MaxItemsPerSource: 1,
+			}, JobSource{
+				SourceID: sourceLeetCode,
+				URL:      url,
 			})
 			if !tc.accepted {
 				if err == nil || len(candidates) != 0 {
@@ -64,5 +81,9 @@ func (s statementResponse) RoundTrip(req *http.Request) (*http.Response, error) 
 	}
 	body := `{"data":{"question":{"questionId":"1","title":"Example Problem","titleSlug":"example-problem","difficulty":"Easy","content":null` + string(s) + `}}}`
 
-	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(body)),
+		Request:    req,
+	}, nil
 }

@@ -25,7 +25,10 @@ func TestTaskSearchCachesAndFilters(t *testing.T) {
 			t.Fatal("unexpected host")
 		}
 
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"status":"OK","result":{"problems":[{"contestId":1,"index":"A","name":"Graph","rating":800,"tags":["graphs"]},{"contestId":2,"index":"../x","name":"Graph","tags":["graphs"]}]}}`))}, nil
+		return &http.Response{
+			StatusCode: 200,
+			Body:       io.NopCloser(strings.NewReader(`{"status":"OK","result":{"problems":[{"contestId":1,"index":"A","name":"Graph","rating":800,"tags":["graphs"]},{"contestId":2,"index":"../x","name":"Graph","tags":["graphs"]}]}}`)),
+		}, nil
 	})
 	for i := 0; i < 2; i++ {
 		out, err := s.search(context.Background(), "графы")
@@ -49,7 +52,10 @@ func TestTaskSearchFailureCooldownAndInput(t *testing.T) {
 	s.client = searchTransport(func(*http.Request) (*http.Response, error) {
 		calls++
 
-		return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader("private upstream details"))}, nil
+		return &http.Response{
+			StatusCode: 429,
+			Body:       io.NopCloser(strings.NewReader("private upstream details")),
+		}, nil
 	})
 	for i := 0; i < 2; i++ {
 		if _, err := s.search(context.Background(), "graphs"); err == nil {
