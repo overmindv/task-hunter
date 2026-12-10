@@ -347,14 +347,11 @@ func (c *Collector) CollectProblemListURL(ctx context.Context, rawURL string) ([
 			if errors.Is(err, source.ErrRateLimited) {
 				return tasks, true, nil
 			}
-			slog.Warn("leetcode: failed to fetch problem list item detail",
-				"slug", p.TitleSlug, "error", err)
 			skipped++
 
 			continue
 		}
 		if detail.Content == "" || DetectBlockingPage(detail.Content) {
-			slog.Warn("leetcode: problem list item has no content, skipping", "slug", p.TitleSlug)
 			skipped++
 
 			continue
@@ -365,7 +362,7 @@ func (c *Collector) CollectProblemListURL(ctx context.Context, rawURL string) ([
 	incomplete := hasMore || skipped > 0
 	if incomplete {
 		slog.Warn("leetcode: problem list collected partially",
-			"slug", parts[1], "requested", len(problems), "collected", len(tasks),
+			"requested", len(problems), "collected", len(tasks),
 			"skipped", skipped, "has_more", hasMore)
 	}
 
@@ -551,12 +548,7 @@ func parseQuestionContent(content string) (string, []domain.Example, []string) {
 		return strings.TrimSpace(content), nil, nil
 	}
 
-	examples := make([]domain.Example, 0)
-	doc.Find("pre").Each(func(_ int, selection *goquery.Selection) {
-		if example, ok := parseExample(selection.Text()); ok {
-			examples = append(examples, example)
-		}
-	})
+	examples := extractExamples(doc)
 
 	constraints := make([]string, 0)
 	doc.Find("ul").EachWithBreak(func(_ int, selection *goquery.Selection) bool {
@@ -590,19 +582,68 @@ func parseQuestionContent(content string) (string, []domain.Example, []string) {
 	return strings.Join(parts, "\n\n"), examples, constraints
 }
 
+const (
+	exampleInputLabel       = "input:"
+	exampleOutputLabel      = "output:"
+	exampleExplanationLabel = "explanation:"
+)
+
+// extractExamples поддерживает блоки pre и новый формат с отдельными абзацами.
+func extractExamples(doc *goquery.Document) []domain.Example {
+	var examples []domain.Example
+	var paragraphs strings.Builder
+	flush := func() {
+		if example, ok := parseExample(paragraphs.String()); ok {
+			examples = append(examples, example)
+		}
+		paragraphs.Reset()
+	}
+
+	doc.Find("pre, body > *:not(pre)").Each(func(_ int, selection *goquery.Selection) {
+		if selection.Is("pre") {
+			flush()
+			if example, ok := parseExample(selection.Text()); ok {
+				examples = append(examples, example)
+			}
+
+			return
+		}
+		if !selection.Is("p") {
+			flush()
+
+			return
+		}
+
+		label := strings.ToLower(cleanText(selection.Children().First().Text()))
+		switch label {
+		case exampleInputLabel, exampleOutputLabel, exampleExplanationLabel:
+			if label == exampleInputLabel {
+				flush()
+			}
+			paragraphs.WriteString(cleanText(selection.Text()))
+			paragraphs.WriteByte('\n')
+		default:
+			flush()
+		}
+	})
+	flush()
+
+	return examples
+}
+
 // parseExample разбирает один открытый блок Input/Output.
 func parseExample(value string) (domain.Example, bool) {
 	lower := strings.ToLower(value)
-	inputIndex := strings.Index(lower, "input:")
-	outputIndex := strings.Index(lower, "output:")
+	inputIndex := strings.Index(lower, exampleInputLabel)
+	outputIndex := strings.Index(lower, exampleOutputLabel)
 	if inputIndex < 0 || outputIndex <= inputIndex {
 		return domain.Example{}, false
 	}
-	input := value[inputIndex+len("input:") : outputIndex]
-	output := value[outputIndex+len("output:"):]
+	input := value[inputIndex+len(exampleInputLabel) : outputIndex]
+	output := value[outputIndex+len(exampleOutputLabel):]
 	explanation := ""
-	if explanationIndex := strings.Index(strings.ToLower(output), "explanation:"); explanationIndex >= 0 {
-		explanation = output[explanationIndex+len("explanation:"):]
+	if explanationIndex := strings.Index(strings.ToLower(output), exampleExplanationLabel); explanationIndex >= 0 {
+		explanation = output[explanationIndex+len(exampleExplanationLabel):]
 		output = output[:explanationIndex]
 	}
 

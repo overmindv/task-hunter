@@ -21,6 +21,7 @@ type Worker struct {
 	store        *Store
 	telegram     TelegramReader
 	websites     WebsiteReader
+	quality      *ParserQuality
 	sink         CandidateSink
 	pipeline     *pipeline.Pipeline
 	owner        string
@@ -48,6 +49,13 @@ func NewWorker(store *Store, telegram TelegramReader, websites WebsiteReader, si
 		pollInterval: pollInterval,
 		lease:        lease,
 	}
+}
+
+// WithParserQuality подключает метрики парсинга перед запуском worker.
+func (w *Worker) WithParserQuality(quality *ParserQuality) *Worker {
+	w.quality = quality
+
+	return w
 }
 
 // Run опрашивает очередь до отмены контекста и ожидает текущую job при shutdown.
@@ -285,6 +293,7 @@ func (w *Worker) collectTelegram(ctx context.Context, job Job, source JobSource)
 // неполным или сработал лимит job'а.
 func (w *Worker) collectWebsite(ctx context.Context, job Job, source JobSource) ([]Candidate, bool, error) {
 	batch, err := w.websites.ReadURL(ctx, source.SourceID, source.URL)
+	w.quality.record(ctx, source.SourceID, batch, err)
 	if err != nil {
 		return nil, false, err
 	}

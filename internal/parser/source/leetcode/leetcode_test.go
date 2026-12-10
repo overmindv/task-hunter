@@ -690,3 +690,21 @@ func truncate(s string, maxLen int) string {
 
 	return string(runes[:maxLen]) + "..."
 }
+
+func TestParseQuestionContentWithParagraphExamples(t *testing.T) {
+	t.Parallel()
+
+	const content = `<p>Compute the sum.</p>
+<p><strong>Example 1:</strong></p><p><strong>Input:</strong> 2</p><p><strong>Output:</strong> 4</p>
+<p><strong>Explanation:</strong> Double the input.</p>
+<p><strong>Example 2:</strong></p><p><strong>Input:</strong> 3</p><p><strong>Output:</strong> 6</p>
+<p><strong>Constraints:</strong></p><ul><li>Positive input</li></ul>`
+	statement, examples, constraints := parseQuestionContent(content)
+	if statement != "Compute the sum." || len(constraints) != 1 {
+		t.Fatalf("unexpected statement or constraints: %q, %v", statement, constraints)
+	}
+	if len(examples) != 2 || examples[0].Input != "2" || examples[0].Output != "4" ||
+		examples[0].Explanation != "Double the input." || examples[1].Output != "6" {
+		t.Fatalf("unexpected examples: %+v", examples)
+	}
+}
