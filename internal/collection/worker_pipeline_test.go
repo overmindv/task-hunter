@@ -121,3 +121,32 @@ func TestCollectWebsitePartialBatch(t *testing.T) {
 		t.Fatal("кандидат не передал признак неполного списка в tasks")
 	}
 }
+
+func TestWebsiteDeliveryKeepsOriginalProblemListPosition(t *testing.T) {
+	t.Parallel()
+	work := NewWorker(nil, nil, &stubWebsiteReader{batch: WebsiteBatch{
+		ProblemList: &ProblemListRef{Name: "Очереди"},
+		RawTasks: []domain.RawTask{
+			{
+				Source:    domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite},
+				SourceURL: "https://leetcode.com/problems/first/", Title: "First task", Statement: "Find the first element.",
+			},
+			{
+				Source:    domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite},
+				SourceURL: "https://leetcode.com/problems/second/", Title: "Second task", Statement: "Find the second element.",
+			},
+		},
+	}}, nil, "", time.Second, time.Minute)
+	items, _, err := work.collectWebsite(t.Context(), Job{ID: uuid.New(), MaxItemsPerSource: 10}, JobSource{})
+	if err != nil || len(items) != 2 {
+		t.Fatalf("collect problem list: %v, %v", items, err)
+	}
+	delivery := makeDelivery(items, false)
+	if err = delivery.record(map[string]int{items[0].ExternalID: 0}, []ImportResult{{ExternalID: items[0].ExternalID, Status: statusImported}}); err != nil {
+		t.Fatal(err)
+	}
+	retry, _ := delivery.pending(0, len(items))
+	if len(retry) != 1 || retry[0].ProblemListPosition == nil || *retry[0].ProblemListPosition != 1 {
+		t.Fatalf("retry changed the original position: %v", retry)
+	}
+}
