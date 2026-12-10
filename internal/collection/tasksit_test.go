@@ -3,6 +3,7 @@ package collection
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"testing"
@@ -49,5 +50,20 @@ func response(status int, body string) *http.Response {
 		StatusCode: status,
 		Header:     make(http.Header),
 		Body:       io.NopCloser(bytes.NewBufferString(body)),
+	}
+}
+
+func TestTasksClientDoesNotRetryRejectedBatch(t *testing.T) {
+	t.Parallel()
+	calls := 0
+	client := NewTasksClient("http://tasks.local", "fixture", time.Second, 2)
+	client.httpClient.Transport = roundTripFunc(func(_ *http.Request) (*http.Response, error) {
+		calls++
+
+		return response(http.StatusBadRequest, `{}`), nil
+	})
+	_, err := client.Import(t.Context(), []Candidate{{ExternalID: "test-candidate"}})
+	if calls != 1 || !errors.Is(err, errPermanentImport) {
+		t.Fatalf("permanent response was retried or misclassified: calls=%d err=%v", calls, err)
 	}
 }

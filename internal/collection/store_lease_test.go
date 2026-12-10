@@ -54,12 +54,14 @@ func leaseTestStore(t *testing.T) *Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	migration, err := os.ReadFile("../../migrations/002_collection_jobs.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = pool.Exec(ctx, strings.Split(string(migration), "-- +goose Down")[0]); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"002_collection_jobs.sql", "202612100001_collection_delivery_snapshot.sql"} {
+		migration, readErr := os.ReadFile("../../migrations/" + name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if _, err = pool.Exec(ctx, strings.Split(string(migration), "-- +goose Down")[0]); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	return NewStore(pool)

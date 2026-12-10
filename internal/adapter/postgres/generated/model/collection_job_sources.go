@@ -13,17 +13,18 @@ import (
 )
 
 type CollectionJobSources struct {
-	ID              uuid.UUID `sql:"primary_key"`
-	JobID           uuid.UUID
-	SourceKind      string
-	SourceID        string
-	SourceURL       string
-	Status          string
-	CollectedTotal  int32
-	ImportedTotal   int32
-	DuplicatesTotal int32
-	InvalidTotal    int32
-	ErrorMessage    string
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID               uuid.UUID `sql:"primary_key"`
+	JobID            uuid.UUID
+	SourceKind       string
+	SourceID         string
+	SourceURL        string
+	Status           string
+	CollectedTotal   int32
+	ImportedTotal    int32
+	DuplicatesTotal  int32
+	InvalidTotal     int32
+	ErrorMessage     string
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	DeliverySnapshot *string
 }

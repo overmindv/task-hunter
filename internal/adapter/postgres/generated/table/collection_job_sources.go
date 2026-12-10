@@ -17,19 +17,20 @@ type collectionJobSourcesTable struct {
 	postgres.Table
 
 	// Columns
-	ID              postgres.ColumnString
-	JobID           postgres.ColumnString
-	SourceKind      postgres.ColumnString
-	SourceID        postgres.ColumnString
-	SourceURL       postgres.ColumnString
-	Status          postgres.ColumnString
-	CollectedTotal  postgres.ColumnInteger
-	ImportedTotal   postgres.ColumnInteger
-	DuplicatesTotal postgres.ColumnInteger
-	InvalidTotal    postgres.ColumnInteger
-	ErrorMessage    postgres.ColumnString
-	CreatedAt       postgres.ColumnTimestampz
-	UpdatedAt       postgres.ColumnTimestampz
+	ID               postgres.ColumnString
+	JobID            postgres.ColumnString
+	SourceKind       postgres.ColumnString
+	SourceID         postgres.ColumnString
+	SourceURL        postgres.ColumnString
+	Status           postgres.ColumnString
+	CollectedTotal   postgres.ColumnInteger
+	ImportedTotal    postgres.ColumnInteger
+	DuplicatesTotal  postgres.ColumnInteger
+	InvalidTotal     postgres.ColumnInteger
+	ErrorMessage     postgres.ColumnString
+	CreatedAt        postgres.ColumnTimestampz
+	UpdatedAt        postgres.ColumnTimestampz
+	DeliverySnapshot postgres.ColumnString
 
 	AllColumns     postgres.ColumnList
 	MutableColumns postgres.ColumnList
@@ -71,41 +72,43 @@ func newCollectionJobSourcesTable(schemaName, tableName, alias string) *Collecti
 
 func newCollectionJobSourcesTableImpl(schemaName, tableName, alias string) collectionJobSourcesTable {
 	var (
-		IDColumn              = postgres.StringColumn("id")
-		JobIDColumn           = postgres.StringColumn("job_id")
-		SourceKindColumn      = postgres.StringColumn("source_kind")
-		SourceIDColumn        = postgres.StringColumn("source_id")
-		SourceURLColumn       = postgres.StringColumn("source_url")
-		StatusColumn          = postgres.StringColumn("status")
-		CollectedTotalColumn  = postgres.IntegerColumn("collected_total")
-		ImportedTotalColumn   = postgres.IntegerColumn("imported_total")
-		DuplicatesTotalColumn = postgres.IntegerColumn("duplicates_total")
-		InvalidTotalColumn    = postgres.IntegerColumn("invalid_total")
-		ErrorMessageColumn    = postgres.StringColumn("error_message")
-		CreatedAtColumn       = postgres.TimestampzColumn("created_at")
-		UpdatedAtColumn       = postgres.TimestampzColumn("updated_at")
-		allColumns            = postgres.ColumnList{IDColumn, JobIDColumn, SourceKindColumn, SourceIDColumn, SourceURLColumn, StatusColumn, CollectedTotalColumn, ImportedTotalColumn, DuplicatesTotalColumn, InvalidTotalColumn, ErrorMessageColumn, CreatedAtColumn, UpdatedAtColumn}
-		mutableColumns        = postgres.ColumnList{JobIDColumn, SourceKindColumn, SourceIDColumn, SourceURLColumn, StatusColumn, CollectedTotalColumn, ImportedTotalColumn, DuplicatesTotalColumn, InvalidTotalColumn, ErrorMessageColumn, CreatedAtColumn, UpdatedAtColumn}
-		defaultColumns        = postgres.ColumnList{IDColumn, SourceURLColumn, StatusColumn, CollectedTotalColumn, ImportedTotalColumn, DuplicatesTotalColumn, InvalidTotalColumn, ErrorMessageColumn, CreatedAtColumn, UpdatedAtColumn}
+		IDColumn               = postgres.StringColumn("id")
+		JobIDColumn            = postgres.StringColumn("job_id")
+		SourceKindColumn       = postgres.StringColumn("source_kind")
+		SourceIDColumn         = postgres.StringColumn("source_id")
+		SourceURLColumn        = postgres.StringColumn("source_url")
+		StatusColumn           = postgres.StringColumn("status")
+		CollectedTotalColumn   = postgres.IntegerColumn("collected_total")
+		ImportedTotalColumn    = postgres.IntegerColumn("imported_total")
+		DuplicatesTotalColumn  = postgres.IntegerColumn("duplicates_total")
+		InvalidTotalColumn     = postgres.IntegerColumn("invalid_total")
+		ErrorMessageColumn     = postgres.StringColumn("error_message")
+		CreatedAtColumn        = postgres.TimestampzColumn("created_at")
+		UpdatedAtColumn        = postgres.TimestampzColumn("updated_at")
+		DeliverySnapshotColumn = postgres.StringColumn("delivery_snapshot")
+		allColumns             = postgres.ColumnList{IDColumn, JobIDColumn, SourceKindColumn, SourceIDColumn, SourceURLColumn, StatusColumn, CollectedTotalColumn, ImportedTotalColumn, DuplicatesTotalColumn, InvalidTotalColumn, ErrorMessageColumn, CreatedAtColumn, UpdatedAtColumn, DeliverySnapshotColumn}
+		mutableColumns         = postgres.ColumnList{JobIDColumn, SourceKindColumn, SourceIDColumn, SourceURLColumn, StatusColumn, CollectedTotalColumn, ImportedTotalColumn, DuplicatesTotalColumn, InvalidTotalColumn, ErrorMessageColumn, CreatedAtColumn, UpdatedAtColumn, DeliverySnapshotColumn}
+		defaultColumns         = postgres.ColumnList{IDColumn, SourceURLColumn, StatusColumn, CollectedTotalColumn, ImportedTotalColumn, DuplicatesTotalColumn, InvalidTotalColumn, ErrorMessageColumn, CreatedAtColumn, UpdatedAtColumn}
 	)
 
 	return collectionJobSourcesTable{
 		Table: postgres.NewTable(schemaName, tableName, alias, allColumns...),
 
 		//Columns
-		ID:              IDColumn,
-		JobID:           JobIDColumn,
-		SourceKind:      SourceKindColumn,
-		SourceID:        SourceIDColumn,
-		SourceURL:       SourceURLColumn,
-		Status:          StatusColumn,
-		CollectedTotal:  CollectedTotalColumn,
-		ImportedTotal:   ImportedTotalColumn,
-		DuplicatesTotal: DuplicatesTotalColumn,
-		InvalidTotal:    InvalidTotalColumn,
-		ErrorMessage:    ErrorMessageColumn,
-		CreatedAt:       CreatedAtColumn,
-		UpdatedAt:       UpdatedAtColumn,
+		ID:               IDColumn,
+		JobID:            JobIDColumn,
+		SourceKind:       SourceKindColumn,
+		SourceID:         SourceIDColumn,
+		SourceURL:        SourceURLColumn,
+		Status:           StatusColumn,
+		CollectedTotal:   CollectedTotalColumn,
+		ImportedTotal:    ImportedTotalColumn,
+		DuplicatesTotal:  DuplicatesTotalColumn,
+		InvalidTotal:     InvalidTotalColumn,
+		ErrorMessage:     ErrorMessageColumn,
+		CreatedAt:        CreatedAtColumn,
+		UpdatedAt:        UpdatedAtColumn,
+		DeliverySnapshot: DeliverySnapshotColumn,
 
 		AllColumns:     allColumns,
 		MutableColumns: mutableColumns,

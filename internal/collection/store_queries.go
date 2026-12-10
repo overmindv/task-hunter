@@ -66,9 +66,12 @@ func claimableJob() jet.SelectStatement {
 	hasActive := jet.EXISTS(active.SELECT(jet.Int32(1)).
 		WHERE(active.Status.EQ(sqlRunning).AND(active.LeaseExpiresAt.GT_EQ(jet.NOW()))))
 
+	ready := jobs.LeaseExpiresAt.IS_NULL().OR(jobs.LeaseExpiresAt.LT(jet.NOW()))
+
+	expired := jobs.Status.EQ(sqlRunning).AND(jobs.LeaseExpiresAt.LT(jet.NOW()))
+
 	return jobs.SELECT(jobs.ID).
-		WHERE(jobs.Status.EQ(sqlRunning).AND(jobs.LeaseExpiresAt.LT(jet.NOW())).
-			OR(jobs.Status.EQ(sqlQueued).AND(jet.NOT(hasActive)))).
+		WHERE(jet.NOT(hasActive).AND(expired.OR(jobs.Status.EQ(sqlQueued).AND(ready)))).
 		ORDER_BY(jobs.CreatedAt.ASC(), jobs.ID.ASC()).
 		LIMIT(1).FOR(jet.UPDATE().SKIP_LOCKED())
 }

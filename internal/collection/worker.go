@@ -2,8 +2,10 @@ package collection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -85,20 +87,28 @@ func (w *Worker) runNext(ctx context.Context) error {
 	}()
 	defer func() { cancelLease(nil); <-leaseDone }()
 
+	retry := false
 	for _, source := range job.Sources {
-		if source.Status == SourceSucceeded || source.Status == SourceTruncated {
+		if source.Status == SourceSucceeded || source.Status == SourceTruncated || source.Status == SourceFailed {
 			continue
 		}
 		if err := w.store.StartSource(leaseCtx, *job, source.ID); err != nil {
 			return fmt.Errorf("start source: %w", err)
 		}
-		result := w.processSource(leaseCtx, *job, source)
+		result, err := w.processSource(leaseCtx, *job, source)
 		if leaseCtx.Err() != nil {
 			return context.Cause(leaseCtx)
+		}
+		if err != nil {
+			return err
 		}
 		if err := w.store.FinishSource(leaseCtx, *job, result); err != nil {
 			return fmt.Errorf("finish source: %w", err)
 		}
+		retry = retry || result.Status == SourceQueued
+	}
+	if retry {
+		return w.store.requeueDelivery(leaseCtx, *job, time.Minute)
 	}
 	if err := w.store.FinishJob(leaseCtx, *job); err != nil {
 		return fmt.Errorf("finish job: %w", err)
@@ -137,62 +147,93 @@ func (w *Worker) renewLease(ctx context.Context, job Job, cancel context.CancelC
 	}
 }
 
-// processSource изолирует ошибку одного источника от остальных источников job.
-func (w *Worker) processSource(ctx context.Context, job Job, source JobSource) JobSource {
+// processSource продолжает доставку сохранённого снимка источника после перезапуска.
+func (w *Worker) processSource(ctx context.Context, job Job, source JobSource) (JobSource, error) {
 	result := source
-	result.Status = SourceFailed
-	var candidates []Candidate
-	var truncated bool
-	var err error
-	switch source.Kind {
-	case sourceTelegram:
-		candidates, err = w.collectTelegram(ctx, job, source)
-	case "website":
-		candidates, truncated, err = w.collectWebsite(ctx, job, source)
-	default:
-		err = fmt.Errorf("unsupported source kind %q", source.Kind)
-	}
+	result.Status, result.ErrorMessage = SourceFailed, ""
+	delivery, err := w.store.loadDelivery(ctx, job, source.ID)
 	if err != nil {
-		result.ErrorMessage = safeError(err)
-
-		return result
+		return result, err
 	}
-	result.CollectedTotal = len(candidates)
-	imported, duplicates, invalid, successful, err := w.importCandidates(ctx, candidates)
-	result.ImportedTotal = imported
-	result.DuplicatesTotal = duplicates
-	result.InvalidTotal = invalid
-	if err != nil {
-		result.ErrorMessage = safeError(err)
+	if delivery == nil {
+		if source.Kind == sourceTelegram && job.Trigger != triggerManual {
+			waiting, pendingErr := w.store.hasPendingTelegramDelivery(ctx, job, source)
+			if pendingErr != nil {
+				return result, pendingErr
+			}
+			if waiting {
+				result.Status = SourceQueued
+				result.ErrorMessage = "Ожидает завершения предыдущего импорта из этого канала."
 
-		return result
-	}
-	if len(candidates) > 0 && len(successful) == 0 {
-		result.ErrorMessage = "tasks не принял ни одного кандидата"
-
-		return result
-	}
-	if source.Kind == sourceTelegram && job.Trigger != triggerManual && len(successful) > 0 {
-		last := successful[0]
-		for _, candidate := range successful[1:] {
-			if candidate.MessageID > last.MessageID {
-				last = candidate
+				return result, nil
 			}
 		}
-		if err := w.store.UpsertCheckpoint(ctx, job, Checkpoint{SourceID: source.SourceID, LastMessageID: last.MessageID, LastPublishedAt: *last.SourcePublishedAt}); err != nil {
-			result.ErrorMessage = safeError(err)
+		candidates, truncated, collectErr := w.collectCandidates(ctx, job, source)
+		if collectErr != nil {
+			result.ErrorMessage = safeError(collectErr)
 
-			return result
+			return result, nil
+		}
+		snapshot := makeDelivery(candidates, truncated || len(candidates) == job.MaxItemsPerSource)
+		if err = w.store.saveDelivery(ctx, job, source.ID, snapshot); err != nil {
+			return result, err
+		}
+		delivery = &snapshot
+	}
+
+	outcome, err := w.sendDelivery(ctx, job, source.ID, *delivery)
+	if err != nil || ctx.Err() != nil {
+		return result, err
+	}
+	result.ErrorMessage = outcome.message
+	result.CollectedTotal = len(delivery.Entries)
+	result.ImportedTotal, result.DuplicatesTotal, result.InvalidTotal = 0, 0, 0
+	for _, entry := range delivery.Entries {
+		switch entry.Status {
+		case statusImported:
+			result.ImportedTotal++
+		case statusDuplicate:
+			result.DuplicatesTotal++
+		case statusInvalid:
+			result.InvalidTotal++
 		}
 	}
-	result.Status = SourceSucceeded
-	// Источник отмечается неполным, если он сам отдал не весь набор
-	// (problem-list с hasMore или пропущенными задачами) либо сработал лимит job'а.
-	if truncated || len(candidates) == job.MaxItemsPerSource {
+	if source.Kind == sourceTelegram && job.Trigger != triggerManual {
+		checkpoint := delivery.checkpoint(source.SourceID)
+		if !checkpoint.LastPublishedAt.IsZero() {
+			if err = w.store.UpsertCheckpoint(ctx, job, checkpoint); err != nil {
+				return result, err
+			}
+		}
+	}
+	switch {
+	case outcome.retry:
+		result.Status = SourceQueued
+	case result.ErrorMessage != "":
+		result.Status = SourceFailed
+	case result.CollectedTotal > 0 && result.InvalidTotal == result.CollectedTotal:
+		result.ErrorMessage = "tasks не принял ни одного кандидата"
+	case delivery.Truncated:
 		result.Status = SourceTruncated
+	default:
+		result.Status = SourceSucceeded
 	}
 
-	return result
+	return result, nil
+}
+
+func (w *Worker) collectCandidates(ctx context.Context, job Job, source JobSource) ([]Candidate, bool, error) {
+	switch source.Kind {
+	case sourceTelegram:
+		candidates, err := w.collectTelegram(ctx, job, source)
+		sort.Slice(candidates, func(i, j int) bool { return candidates[i].MessageID < candidates[j].MessageID })
+
+		return candidates, false, err
+	case "website":
+		return w.collectWebsite(ctx, job, source)
+	default:
+		return nil, false, fmt.Errorf("unsupported source kind %q", source.Kind)
+	}
 }
 
 // collectTelegram учитывает checkpoint только для планового и bootstrap-сбора.
@@ -247,7 +288,7 @@ func (w *Worker) collectWebsite(ctx context.Context, job Job, source JobSource) 
 
 	truncated := batch.Partial
 	items := make([]Candidate, 0, len(batch.RawTasks))
-	for _, raw := range batch.RawTasks {
+	for position, raw := range batch.RawTasks {
 		if len(items) >= job.MaxItemsPerSource {
 			truncated = true
 
@@ -258,6 +299,9 @@ func (w *Worker) collectWebsite(ctx context.Context, job Job, source JobSource) 
 			return nil, false, fmt.Errorf("normalize website task %q: %w", raw.SourceURL, err)
 		}
 		candidate.ProblemList = batch.ProblemList
+		if batch.ProblemList != nil {
+			candidate.ProblemListPosition = &position
+		}
 		items = append(items, candidate)
 	}
 	// Признак неполного списка передаётся tasks вместе со ссылкой на список:
@@ -294,49 +338,39 @@ func (w *Worker) normalize(ctx context.Context, jobID uuid.UUID, sourceID, exter
 }
 
 // importCandidates отправляет батчи и возвращает кандидатов, подтверждённых tasks.
-func (w *Worker) importCandidates(ctx context.Context, candidates []Candidate) (int, int, int, []Candidate, error) {
-	imported, duplicates, invalid := 0, 0, 0
-	successful := make([]Candidate, 0, len(candidates))
-	byExternalID := make(map[string]Candidate, len(candidates))
-	for _, candidate := range candidates {
-		byExternalID[candidate.ExternalID] = candidate
+type deliveryOutcome struct {
+	message string
+	retry   bool
+}
+
+func (w *Worker) sendDelivery(ctx context.Context, job Job, sourceID uuid.UUID, delivery deliverySnapshot) (deliveryOutcome, error) {
+	for start := 0; start < len(delivery.Entries); {
+		end := delivery.batchEnd(start)
+		for range deliveryAttempts {
+			candidates, indexes := delivery.pending(start, end)
+			if len(candidates) == 0 {
+				break
+			}
+			results, err := w.sink.Import(ctx, candidates)
+			if err != nil {
+				return deliveryOutcome{message: safeError(err), retry: !errors.Is(err, errPermanentImport)}, nil
+			}
+			if err = delivery.record(indexes, results); err != nil {
+				return deliveryOutcome{message: safeError(err)}, nil
+			}
+			if err = w.store.saveDelivery(ctx, job, sourceID, delivery); err != nil {
+				return deliveryOutcome{}, err
+			}
+		}
+		start = end
 	}
-	for start := 0; start < len(candidates); start += 100 {
-		end := min(start+100, len(candidates))
-		results, err := w.sink.Import(ctx, candidates[start:end])
-		if err != nil {
-			return imported, duplicates, invalid, successful, err
-		}
-		seen := make(map[string]struct{}, len(results))
-		for _, result := range results {
-			candidate, exists := byExternalID[result.ExternalID]
-			if !exists {
-				return imported, duplicates, invalid, successful, fmt.Errorf("tasks returned an unknown external_id")
-			}
-			seen[result.ExternalID] = struct{}{}
-			switch result.Status {
-			case statusImported:
-				imported++
-				successful = append(successful, candidate)
-			case "duplicate":
-				duplicates++
-				successful = append(successful, candidate)
-			case "invalid":
-				invalid++
-			case "error":
-				return imported, duplicates, invalid, successful, fmt.Errorf("tasks failed to persist a candidate")
-			default:
-				return imported, duplicates, invalid, successful, fmt.Errorf("tasks returned unsupported import status")
-			}
-		}
-		for _, candidate := range candidates[start:end] {
-			if _, ok := seen[candidate.ExternalID]; !ok {
-				return imported, duplicates, invalid, successful, fmt.Errorf("tasks returned an incomplete batch response")
-			}
+	for _, entry := range delivery.Entries {
+		if entry.Status == "" {
+			return deliveryOutcome{message: "Часть кандидатов ожидает повторной доставки.", retry: true}, nil
 		}
 	}
 
-	return imported, duplicates, invalid, successful, nil
+	return deliveryOutcome{}, nil
 }
 
 // safeError обрезает безопасное техническое описание без входного содержимого.
