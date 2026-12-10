@@ -201,11 +201,19 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 	}
 
 	markdown, err := c.fetchReaderProblem(ctx, contestID, parts[3])
-	if err != nil {
-		return domain.RawTask{}, fmt.Errorf("codeforces: missing statement; reader fallback failed: %w", err)
+	if err == nil {
+		var complete domain.RawTask
+		complete, err = c.readerProblemToRawTask(contestID, parts[3], markdown)
+		if err == nil {
+			return complete, nil
+		}
+	}
+	// Заголовок из блока задачи на исходной странице достаточен для ручной проверки.
+	if directTask.Title != "" && ctx.Err() == nil && !errors.Is(err, source.ErrRateLimited) {
+		return directTask, nil
 	}
 
-	return c.readerProblemToRawTask(contestID, parts[3], markdown)
+	return domain.RawTask{}, fmt.Errorf("codeforces: missing statement; reader fallback failed: %w", err)
 }
 
 // fetchProblems получает список задач через API.
