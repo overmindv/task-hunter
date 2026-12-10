@@ -1,14 +1,17 @@
 package collection
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
 
+const fourthCandidate = "four"
+
 func TestApplyDeliveryKeepsOnlyUnresolvedCandidates(t *testing.T) {
 	t.Parallel()
 	delivery := makeDelivery([]Candidate{
-		{ExternalID: "one"}, {ExternalID: "two"}, {ExternalID: "three"}, {ExternalID: "four"},
+		{ExternalID: "one"}, {ExternalID: "two"}, {ExternalID: "three"}, {ExternalID: fourthCandidate},
 	}, false)
 	indexes := map[string]int{"one": 0, "two": 1, "three": 2, "four": 3}
 	if err := delivery.record(indexes, []ImportResult{
@@ -19,7 +22,7 @@ func TestApplyDeliveryKeepsOnlyUnresolvedCandidates(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending, _ := delivery.pending(0, len(delivery.Entries))
-	if len(pending) != 2 || pending[0].ExternalID != "two" || pending[1].ExternalID != "four" {
+	if len(pending) != 2 || pending[0].ExternalID != "two" || pending[1].ExternalID != fourthCandidate {
 		t.Fatalf("unexpected pending candidates: %v", pending)
 	}
 	if delivery.Entries[0].Status != "imported" || delivery.Entries[2].Status != "invalid" {
@@ -76,5 +79,35 @@ func TestDeliverySendsRepeatedSourceIdentityOnce(t *testing.T) {
 	pending, indexes := delivery.pending(0, len(delivery.Entries))
 	if len(pending) != 1 || len(indexes) != 1 {
 		t.Fatalf("repeated source identity should be sent once: %v", pending)
+	}
+}
+
+func TestDeliverySplitsRequestsOnEncodedByteLimit(t *testing.T) {
+	t.Parallel()
+	statement := strings.Repeat("<", 50_000)
+	delivery := makeDelivery([]Candidate{
+		{ExternalID: "one", Statement: statement}, {ExternalID: "two", Statement: statement},
+		{ExternalID: "three", Statement: statement}, {ExternalID: fourthCandidate, Statement: statement},
+		{ExternalID: "oversized", Statement: strings.Repeat("<", 200_000)},
+	}, false)
+	firstEnd := delivery.batchEnd(0)
+	if firstEnd != 3 {
+		t.Fatalf("expected 3 encoded statements in first request, got %d", firstEnd)
+	}
+
+	lastEnd := delivery.batchEnd(firstEnd)
+	remaining, _ := delivery.pending(firstEnd, lastEnd)
+	if len(remaining) != 1 || remaining[0].ExternalID != fourthCandidate || delivery.Entries[4].Status != statusInvalid {
+		t.Fatalf("wrong remaining candidates: %v", remaining)
+	}
+}
+
+func TestDeliveryRecordsFirstUnresolvedTimeWithoutAdvancingID(t *testing.T) {
+	t.Parallel()
+	first := time.Unix(100, 0)
+	delivery := makeDelivery([]Candidate{{ExternalID: "one", MessageID: 10, SourcePublishedAt: &first}}, false)
+	checkpoint := delivery.checkpoint("channel")
+	if checkpoint.LastMessageID != 0 || !checkpoint.LastPublishedAt.Equal(first) {
+		t.Fatalf("unresolved first message was skipped or lost: %+v", checkpoint)
 	}
 }
