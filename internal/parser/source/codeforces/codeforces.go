@@ -11,8 +11,8 @@ package codeforces
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -27,12 +27,17 @@ import (
 )
 
 // httpClient — интерфейс HTTP-клиента для мокания в тестах.
+var errAccessDenied = errors.New("codeforces access denied")
+
 type httpClient interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
 // Collector собирает задачи с Codeforces.
+const maxPagesPerRun = 50
+
 type Collector struct {
+	nextProblem int
 	id          domain.SourceID
 	client      httpClient
 	language    string         // "ru" или "en"
@@ -137,14 +142,27 @@ func (c *Collector) Collect(ctx context.Context) ([]domain.RawTask, error) {
 
 	// 2. Для каждой задачи загружаем HTML-страницу
 	var tasks []domain.RawTask
-	for _, p := range problems {
+	start, fetched := c.nextProblem%len(problems), 0
+	for offset := range len(problems) {
+		if ctx.Err() != nil || fetched == maxPagesPerRun {
+			break
+		}
+		position := (start + offset) % len(problems)
+		p := problems[position]
+		c.nextProblem = position + 1
 		key := fmt.Sprintf("%d/%s", p.ContestID, p.Index)
 		if _, seen := c.lastIDs[key]; seen {
 			continue // уже обработали
 		}
 
+		fetched++
 		html, err := c.fetchProblemPage(ctx, p.ContestID, p.Index)
 		if err != nil {
+			if errors.Is(err, source.ErrRateLimited) {
+				c.nextProblem = position
+
+				break
+			}
 			slog.Warn("codeforces: failed to fetch problem page",
 				"contest_id", p.ContestID, "index", p.Index, "error", err)
 
@@ -174,18 +192,17 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 		return domain.RawTask{}, fmt.Errorf("codeforces: invalid problem identifier")
 	}
 	html, err := c.fetchProblemPage(ctx, contestID, parts[3])
+	if err != nil {
+		return domain.RawTask{}, fmt.Errorf("codeforces: direct request: %w", err)
+	}
 	directTask := c.problemToRawTask(cfProblem{ContestID: contestID, Index: parts[3]}, html)
-	if err == nil && directTask.Title != "" && directTask.Statement != "" && !detectBlockingPage(html) {
+	if directTask.Title != "" && directTask.Statement != "" {
 		return directTask, nil
 	}
 
-	markdown, readerErr := c.fetchReaderProblem(ctx, contestID, parts[3])
-	if readerErr != nil {
-		if err != nil {
-			return domain.RawTask{}, fmt.Errorf("codeforces: direct request failed: %w; reader fallback failed: %v", err, readerErr)
-		}
-
-		return domain.RawTask{}, fmt.Errorf("codeforces: blocking page; reader fallback failed: %w", readerErr)
+	markdown, err := c.fetchReaderProblem(ctx, contestID, parts[3])
+	if err != nil {
+		return domain.RawTask{}, fmt.Errorf("codeforces: missing statement; reader fallback failed: %w", err)
 	}
 
 	return c.readerProblemToRawTask(contestID, parts[3], markdown)
@@ -193,7 +210,9 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 
 // fetchProblems получает список задач через API.
 func (c *Collector) fetchProblems(ctx context.Context) ([]cfProblem, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return nil, err
+	}
 
 	apiURL := c.baseURL + "/api/problemset.problems"
 
@@ -213,14 +232,14 @@ func (c *Collector) fetchProblems(ctx context.Context) ([]cfProblem, error) {
 		return nil, fmt.Errorf("unexpected status: %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := source.ReadBody(resp.Body, 16<<20)
 	if err != nil {
 		return nil, fmt.Errorf("read body: %w", err)
 	}
 
 	var apiResp cfProblemsResponse
 	if err := json.Unmarshal(body, &apiResp); err != nil {
-		return nil, fmt.Errorf("parse json: %w (body: %s)", err, string(body[:min(len(body), 200)]))
+		return nil, fmt.Errorf("parse json: %w", err)
 	}
 
 	if apiResp.Status != "OK" {
@@ -232,7 +251,9 @@ func (c *Collector) fetchProblems(ctx context.Context) ([]cfProblem, error) {
 
 // fetchProblemPage загружает HTML-страницу задачи.
 func (c *Collector) fetchProblemPage(ctx context.Context, contestID int, index string) (string, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return "", err
+	}
 
 	pageURL := fmt.Sprintf("%s/problemset/problem/%d/%s", c.baseURL, contestID, index)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
@@ -247,21 +268,34 @@ func (c *Collector) fetchProblemPage(ctx context.Context, contestID int, index s
 		return "", fmt.Errorf("http request: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return "", source.ErrRateLimited
+	}
+	if strings.EqualFold(resp.Header.Get("Cf-Mitigated"), "challenge") {
+		return "", errAccessDenied
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("unexpected status: %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	body, err := source.ReadBody(resp.Body, 2<<20)
 	if err != nil {
 		return "", fmt.Errorf("read body: %w", err)
 	}
 
-	return string(body), nil
+	html := string(body)
+	if detectBlockingPage(html) {
+		return "", errAccessDenied
+	}
+
+	return html, nil
 }
 
 // fetchReaderProblem получает только блок условия через Reader API без API-ключа.
 func (c *Collector) fetchReaderProblem(ctx context.Context, contestID int, index string) (string, error) {
-	<-c.rateLimiter.C
+	if err := source.WaitRateLimit(ctx, c.rateLimiter); err != nil {
+		return "", err
+	}
 
 	pageURL := fmt.Sprintf("%s/problemset/problem/%d/%s", c.readerURL, contestID, index)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pageURL, nil)
@@ -280,7 +314,7 @@ func (c *Collector) fetchReaderProblem(ctx context.Context, contestID int, index
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("reader returned status %d", resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	body, err := source.ReadBody(resp.Body, 2<<20)
 	if err != nil {
 		return "", fmt.Errorf("read reader response: %w", err)
 	}

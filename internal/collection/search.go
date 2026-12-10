@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -13,6 +12,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/overmindv/task-hunter/internal/parser/source"
 )
 
 type searchProblem struct {
@@ -29,8 +30,10 @@ type searchResult struct {
 	Tags   []string `json:"tags"`
 }
 type taskSearch struct {
-	mu       sync.Mutex
-	client   *http.Client
+	mu     sync.Mutex
+	client interface {
+		Do(*http.Request) (*http.Response, error)
+	}
 	problems []searchProblem
 	expires  time.Time
 	retryAt  time.Time
@@ -40,7 +43,7 @@ var problemIndex = regexp.MustCompile(`^[A-Z][0-9]{0,2}$`)
 
 // newTaskSearch создаёт общий кеш каталога; пользователь не управляет URL загрузки.
 func newTaskSearch() *taskSearch {
-	return &taskSearch{client: &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &taskSearch{client: source.NewHTTPClient(8 * time.Second)}
 }
 
 // search фильтрует официальный каталог по названию и тегам, не загружает условия задач.
@@ -68,8 +71,8 @@ func (s *taskSearch) search(ctx context.Context, query string) ([]searchResult, 
 		if res.StatusCode != 200 {
 			return nil, errors.New("search unavailable")
 		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 16<<20+1))
-		if err != nil || len(data) > 16<<20 {
+		data, err := source.ReadBody(res.Body, 16<<20)
+		if err != nil {
 			return nil, errors.New("search unavailable")
 		}
 		var body struct {

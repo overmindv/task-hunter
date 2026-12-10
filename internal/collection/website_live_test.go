@@ -2,7 +2,6 @@ package collection
 
 import (
 	"context"
-	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -17,7 +16,7 @@ func TestLiveWebsiteExamples(t *testing.T) {
 	if os.Getenv("RUN_LIVE_WEBSITE_TESTS") != "1" {
 		t.Skip("set RUN_LIVE_WEBSITE_TESTS=1")
 	}
-	reader := NewDirectWebsiteReader(&http.Client{Timeout: 40 * time.Second})
+	reader := NewDirectWebsiteReader(40 * time.Second)
 	defer reader.Close()
 	worker := NewWorker(nil, nil, nil, nil, "live-test", time.Second, time.Minute)
 	tests := []struct {

@@ -4,7 +4,6 @@ package taskhunter
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"os"
 	"time"
 
@@ -46,7 +45,7 @@ func Build(app *parker.App) error {
 	store := collection.NewStore(pool)
 
 	telegramReader := collection.NewMTProtoReader(cfg.Telegram.APIID, cfg.Telegram.APIHash, cfg.Telegram.SessionPath)
-	websiteReader := collection.NewDirectWebsiteReader(&http.Client{Timeout: 30 * time.Second}).WithCodeforcesReaderURL(cfg.Website.CodeforcesReaderURL)
+	websiteReader := collection.NewDirectWebsiteReader(30 * time.Second).WithCodeforcesReaderURL(cfg.Website.CodeforcesReaderURL)
 
 	sink := collection.NewTasksClient(cfg.Tasks.URL, cfg.Tasks.Token, cfg.Tasks.Timeout, cfg.Tasks.MaxRetries)
 	hostname, err := os.Hostname()

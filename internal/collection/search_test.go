@@ -13,13 +13,13 @@ import (
 
 type searchTransport func(*http.Request) (*http.Response, error)
 
-func (f searchTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+func (f searchTransport) Do(r *http.Request) (*http.Response, error) { return f(r) }
 func TestTaskSearchCachesAndFilters(t *testing.T) {
 	t.Parallel()
 
 	calls := 0
 	s := newTaskSearch()
-	s.client.Transport = searchTransport(func(r *http.Request) (*http.Response, error) {
+	s.client = searchTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.URL.String() != "https://codeforces.com/api/problemset.problems" {
 			t.Fatal("unexpected host")
@@ -46,7 +46,7 @@ func TestTaskSearchFailureCooldownAndInput(t *testing.T) {
 
 	s := newTaskSearch()
 	calls := 0
-	s.client.Transport = searchTransport(func(*http.Request) (*http.Response, error) {
+	s.client = searchTransport(func(*http.Request) (*http.Response, error) {
 		calls++
 
 		return &http.Response{StatusCode: 429, Body: io.NopCloser(strings.NewReader("private upstream details"))}, nil

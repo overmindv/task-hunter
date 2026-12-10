@@ -201,8 +201,10 @@ func (c *Config) ValidateRuntime() error {
 		c.Website.CodeforcesReaderURL = defaultCodeforcesReaderURL
 	}
 	readerURL, err := url.Parse(c.Website.CodeforcesReaderURL)
-	if err != nil || readerURL.Scheme != "https" || readerURL.Host == "" {
-		return fmt.Errorf("PARSER_WEBSITE_CODEFORCESREADERURL must be an absolute HTTPS URL")
+	if err != nil || readerURL.Scheme != httpsScheme || readerURL.Hostname() == "" || readerURL.User != nil ||
+		(readerURL.Port() != "" && readerURL.Port() != "443") || readerURL.RawQuery != "" ||
+		readerURL.ForceQuery || readerURL.Fragment != "" {
+		return fmt.Errorf("PARSER_WEBSITE_CODEFORCESREADERURL must be a public HTTPS base URL without credentials, query or fragment")
 	}
 
 	if !c.Telegram.Enabled {
