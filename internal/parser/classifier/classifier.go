@@ -128,7 +128,7 @@ func defaultRules() []typeRule {
 			Type: domain.TaskTypeDatabase,
 			Keywords: []string{
 				"sql", "select", "join", "индекс", "нормализация",
-				"транзакция", "acid", "nosql", "запрос", "таблиц",
+				"транзакция", "acid", "nosql", queryKeyword, "таблиц",
 				"insert", "update", "delete", "foreign key", "primary key",
 			},
 		},
@@ -137,7 +137,7 @@ func defaultRules() []typeRule {
 			Keywords: []string{
 				"api", "rest", "http", "middleware", "аутентификация",
 				"авторизация", "jwt", "grpc", "сервер", "эндпоинт",
-				"handler", "роутинг", "запрос", "ответ", "микросервис",
+				"handler", "роутинг", queryKeyword, "ответ", "микросервис",
 			},
 		},
 		{
@@ -168,18 +168,18 @@ func defaultRules() []typeRule {
 			Keywords: []string{
 				"стек", "очередь", "хеш-таблица", "heap", "куча",
 				"trie", "union-find", "dsu", "дерево отрезков",
-				"bit", "fenwick", "граф", "связный список",
+				"bit", "fenwick", graphKeyword, "связный список",
 				"linked list", "hash map", "hash set",
 			},
 		},
 		{
 			Type: domain.TaskTypeAlgorithm,
 			Keywords: []string{
-				"массив", "список", "дерево", "граф", "сортировка",
+				"массив", "список", "дерево", graphKeyword, "сортировка",
 				"dp", "динамическое", "бинарный поиск", "bfs", "dfs",
 				"o(n)", "o(log n)", "алгоритм", "рекурсия",
 				"quick sort", "merge sort", "binary search",
-				"two pointers", "two pointers", "жадн",
+				twoPointersKeyword, twoPointersKeyword, "жадн",
 			},
 		},
 	}

@@ -351,7 +351,7 @@ func (c *Collector) problemToRawTask(p cfProblem, html string) domain.RawTask {
 	return domain.RawTask{
 		Source: domain.Source{
 			ID:   c.id,
-			Name: "Codeforces",
+			Name: sourceName,
 			Type: domain.SourceTypeWebsite,
 		},
 		RawContent:  []byte(html),
@@ -376,7 +376,7 @@ func (c *Collector) readerProblemToRawTask(contestID int, index, markdown string
 	return domain.RawTask{
 		Source: domain.Source{
 			ID:   c.id,
-			Name: "Codeforces",
+			Name: sourceName,
 			Type: domain.SourceTypeWebsite,
 		},
 		RawContent:  []byte(markdown),

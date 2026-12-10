@@ -313,7 +313,7 @@ func (c *Collector) problemToRawTask(p catalogProblem, html string) domain.RawTa
 	return domain.RawTask{
 		Source: domain.Source{
 			ID:   c.id,
-			Name: "CodeRun",
+			Name: sourceName,
 			Type: domain.SourceTypeWebsite,
 		},
 		RawContent:  []byte(html),

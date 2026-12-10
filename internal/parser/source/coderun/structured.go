@@ -95,7 +95,7 @@ func (c *Collector) problemToStructuredRawTask(ctx context.Context, problem cata
 	return domain.RawTask{
 		Source: domain.Source{
 			ID:   c.id,
-			Name: "CodeRun",
+			Name: sourceName,
 			Type: domain.SourceTypeWebsite,
 		},
 		RawContent:  stableContent,
