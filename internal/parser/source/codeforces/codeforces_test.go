@@ -424,3 +424,17 @@ func TestCollectURLDoesNotUseReaderOnAccessDenied(t *testing.T) {
 		}
 	}
 }
+
+func TestCollectURLKeepsRecognizedProblemWhenStatementIsMissing(t *testing.T) {
+	t.Parallel()
+	const url = "https://codeforces.com/problemset/problem/1/A"
+	const html = `<div class="problem-statement"><div class="header"><div class="title">A. Example</div></div></div>`
+	client := &mockHTTPClient{responses: map[string]string{url: html}}
+	collector := NewCollector(domain.SourceCodeforces, client).WithMinInterval(time.Millisecond)
+	t.Cleanup(func() { _ = collector.Close() })
+
+	task, err := collector.CollectURL(t.Context(), url)
+	if err != nil || task.SourceURL != url || task.Title != "A. Example" || task.Statement != "" {
+		t.Fatalf("ожидался атрибутированный кандидат без условия: %+v, %v", task, err)
+	}
+}
