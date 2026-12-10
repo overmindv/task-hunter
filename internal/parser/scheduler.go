@@ -76,7 +76,10 @@ func (s *Scheduler) RunOnce(ctx context.Context) (*SchedulerSummary, error) {
 			continue
 		}
 		for _, task := range r.Tasks {
-			allRaw = append(allRaw, rawTaskWithSource{sourceID: r.SourceID, raw: task})
+			allRaw = append(allRaw, rawTaskWithSource{
+				sourceID: r.SourceID,
+				raw:      task,
+			})
 		}
 		summary.CollectedTotal += len(r.Tasks)
 	}
@@ -142,8 +145,8 @@ func (s *Scheduler) RunOnce(ctx context.Context) (*SchedulerSummary, error) {
 }
 
 // Start запускает планировщик по cron-расписанию.
-// cronExpr — стандартное 5-польное cron-выражение.
-// Блокирует до вызова Stop() или ошибки.
+// Принимает пятипольное cron-выражение или дескриптор cron.
+// Блокирует выполнение до вызова Stop или ошибки запуска.
 func (s *Scheduler) Start(ctx context.Context, cronExpr string) error {
 	s.mu.Lock()
 	if s.running {
@@ -164,7 +167,6 @@ func (s *Scheduler) Start(ctx context.Context, cronExpr string) error {
 		return fmt.Errorf("scheduler: connect sources: %w", err)
 	}
 
-	// Создаём cron с поддержкой секунд (опция)
 	c := cron.New(cron.WithParser(cron.NewParser(
 		cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor,
 	)))
@@ -204,11 +206,10 @@ func (s *Scheduler) Start(ctx context.Context, cronExpr string) error {
 	// Ожидаем сигнала остановки
 	<-s.stopCh
 
-	// Graceful shutdown
 	slog.Info("scheduler: stopping...")
-	stopCtx := c.Stop() // Stop возвращает контекст, ожидающий завершения текущего задания
+	stopCtx := c.Stop()
 
-	// Ждём завершения текущего задания с таймаутом
+	// Даём текущему заданию до 30 секунд на завершение.
 	select {
 	case <-stopCtx.Done():
 		slog.Info("scheduler: stopped gracefully")
@@ -254,5 +255,5 @@ type rawTaskWithSource struct {
 	raw      domain.RawTask
 }
 
-// Ensure interfaces are satisfied.
+// Проверка реализации интерфейсов при компиляции.
 var _ = (*Scheduler)(nil)

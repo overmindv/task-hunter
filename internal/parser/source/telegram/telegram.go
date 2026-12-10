@@ -147,7 +147,8 @@ func (c *Collector) Connect(ctx context.Context) error {
 			ID         int64
 			AccessHash int64
 		}{
-			ID: channelID, AccessHash: accessHash,
+			ID:         channelID,
+			AccessHash: accessHash,
 		}
 		c.mu.Unlock()
 

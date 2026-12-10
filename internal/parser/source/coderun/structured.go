@@ -87,7 +87,10 @@ func (c *Collector) problemToStructuredRawTask(ctx context.Context, problem cata
 	stableContent, err := json.Marshal(struct {
 		Statement string           `json:"statement"`
 		Examples  []domain.Example `json:"examples"`
-	}{Statement: statement, Examples: examples})
+	}{
+		Statement: statement,
+		Examples:  examples,
+	})
 	if err != nil {
 		return domain.RawTask{}, fmt.Errorf("marshal stable source content: %w", err)
 	}

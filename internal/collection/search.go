@@ -43,7 +43,9 @@ var problemIndex = regexp.MustCompile(`^[A-Z][0-9]{0,2}$`)
 
 // newTaskSearch создаёт общий кеш каталога; пользователь не управляет URL загрузки.
 func newTaskSearch() *taskSearch {
-	return &taskSearch{client: source.NewHTTPClient(8 * time.Second)}
+	return &taskSearch{
+		client: source.NewHTTPClient(8 * time.Second),
+	}
 }
 
 // search фильтрует официальный каталог по названию и тегам, не загружает условия задач.

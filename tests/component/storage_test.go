@@ -95,9 +95,19 @@ func TestSave_MultipleExamples(t *testing.T) {
 
 	task := newTestTask()
 	task.Examples = []domain.Example{
-		{Input: "in1", Output: "out1"},
-		{Input: "in2", Output: "out2", Explanation: "exp2"},
-		{Input: "in3", Output: "out3"},
+		{
+			Input:  "in1",
+			Output: "out1",
+		},
+		{
+			Input:       "in2",
+			Output:      "out2",
+			Explanation: "exp2",
+		},
+		{
+			Input:  "in3",
+			Output: "out3",
+		},
 	}
 
 	if err := repo.Save(ctx, task); err != nil {
@@ -186,7 +196,9 @@ func TestList(t *testing.T) {
 
 	t.Run("filter by type", func(t *testing.T) {
 		dbType := domain.TaskTypeDatabase
-		filtered, err := repo.List(ctx, storage.Filter{Type: &dbType})
+		filtered, err := repo.List(ctx, storage.Filter{
+			Type: &dbType,
+		})
 		if err != nil {
 			t.Fatalf("list: %v", err)
 		}
@@ -197,7 +209,9 @@ func TestList(t *testing.T) {
 
 	t.Run("filter by difficulty", func(t *testing.T) {
 		hard := domain.DifficultyHard
-		filtered, err := repo.List(ctx, storage.Filter{Difficulty: &hard})
+		filtered, err := repo.List(ctx, storage.Filter{
+			Difficulty: &hard,
+		})
 		if err != nil {
 			t.Fatalf("list: %v", err)
 		}
@@ -208,7 +222,9 @@ func TestList(t *testing.T) {
 
 	t.Run("filter by source_id", func(t *testing.T) {
 		src := domain.SourceCodeforces
-		filtered, err := repo.List(ctx, storage.Filter{SourceID: &src})
+		filtered, err := repo.List(ctx, storage.Filter{
+			SourceID: &src,
+		})
 		if err != nil {
 			t.Fatalf("list: %v", err)
 		}
@@ -218,7 +234,10 @@ func TestList(t *testing.T) {
 	})
 
 	t.Run("pagination", func(t *testing.T) {
-		page1, err := repo.List(ctx, storage.Filter{Limit: 2, Offset: 0})
+		page1, err := repo.List(ctx, storage.Filter{
+			Limit:  2,
+			Offset: 0,
+		})
 		if err != nil {
 			t.Fatalf("page1: %v", err)
 		}
@@ -226,7 +245,10 @@ func TestList(t *testing.T) {
 			t.Errorf("expected 2 on page1, got %d", len(page1))
 		}
 
-		page2, err := repo.List(ctx, storage.Filter{Limit: 2, Offset: 2})
+		page2, err := repo.List(ctx, storage.Filter{
+			Limit:  2,
+			Offset: 2,
+		})
 		if err != nil {
 			t.Fatalf("page2: %v", err)
 		}
@@ -234,7 +256,10 @@ func TestList(t *testing.T) {
 			t.Errorf("expected 2 on page2, got %d", len(page2))
 		}
 
-		page3, err := repo.List(ctx, storage.Filter{Limit: 2, Offset: 4})
+		page3, err := repo.List(ctx, storage.Filter{
+			Limit:  2,
+			Offset: 4,
+		})
 		if err != nil {
 			t.Fatalf("page3: %v", err)
 		}
@@ -262,7 +287,9 @@ func TestCount(t *testing.T) {
 	// Count с фильтром
 	dbType := domain.TaskTypeDatabase
 	// У нас все задачи типа Algorithm, так что Database даст 0
-	countDB, err := repo.Count(ctx, storage.Filter{Type: &dbType})
+	countDB, err := repo.Count(ctx, storage.Filter{
+		Type: &dbType,
+	})
 	if err != nil {
 		t.Fatalf("count db: %v", err)
 	}
@@ -272,7 +299,9 @@ func TestCount(t *testing.T) {
 
 	// Count с фильтром Algorithm
 	algType := domain.TaskTypeAlgorithm
-	countAlg, err := repo.Count(ctx, storage.Filter{Type: &algType})
+	countAlg, err := repo.Count(ctx, storage.Filter{
+		Type: &algType,
+	})
 	if err != nil {
 		t.Fatalf("count alg: %v", err)
 	}
@@ -348,12 +377,20 @@ func TestSaveIfNotDuplicate_SameContentDifferentSource(t *testing.T) {
 
 	// Задача из LeetCode
 	taskLC := newTestTask()
-	taskLC.Source = domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite}
+	taskLC.Source = domain.Source{
+		ID:   domain.SourceLeetCode,
+		Name: "LeetCode",
+		Type: domain.SourceTypeWebsite,
+	}
 
 	// Та же задача из Codeforces — другой source, поэтому другой хеш
 	taskCF := newTestTask()
 	taskCF.ID = uuid.New().String()
-	taskCF.Source = domain.Source{ID: domain.SourceCodeforces, Name: "Codeforces", Type: domain.SourceTypeWebsite}
+	taskCF.Source = domain.Source{
+		ID:   domain.SourceCodeforces,
+		Name: "Codeforces",
+		Type: domain.SourceTypeWebsite,
+	}
 	taskCF.SourceURL = "https://codeforces.com/problemset/problem/1/A"
 	// Явно не задаём SourceHash — он сгенерируется автоматически
 

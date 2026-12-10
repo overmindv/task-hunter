@@ -130,7 +130,10 @@ func (p *Pipeline) Run(ctx context.Context, raw domain.RawTask) (Result, error) 
 			return Result{
 				Duration: time.Since(start),
 				Stages:   stages,
-			}, &StageError{Stage: name, Err: err}
+			}, &StageError{
+				Stage: name,
+				Err:   err,
+			}
 		}
 
 		slog.Debug("pipeline: stage completed",

@@ -54,9 +54,33 @@ func TestCollectWebsiteProblemList(t *testing.T) {
 	worker := NewWorker(nil, nil, &stubWebsiteReader{
 		batch: WebsiteBatch{
 			RawTasks: []domain.RawTask{
-				{Source: domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite}, SourceURL: "https://leetcode.com/problems/two-sum", Statement: "Find two numbers in the array."},
-				{Source: domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite}, SourceURL: "https://leetcode.com/problems/add-two-numbers", Statement: "Add two numbers."},
-				{Source: domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite}, SourceURL: "https://leetcode.com/problems/valid-parentheses", Statement: "Validate parentheses."},
+				{
+					Source: domain.Source{
+						ID:   domain.SourceLeetCode,
+						Name: "LeetCode",
+						Type: domain.SourceTypeWebsite,
+					},
+					SourceURL: "https://leetcode.com/problems/two-sum",
+					Statement: "Find two numbers in the array.",
+				},
+				{
+					Source: domain.Source{
+						ID:   domain.SourceLeetCode,
+						Name: "LeetCode",
+						Type: domain.SourceTypeWebsite,
+					},
+					SourceURL: "https://leetcode.com/problems/add-two-numbers",
+					Statement: "Add two numbers.",
+				},
+				{
+					Source: domain.Source{
+						ID:   domain.SourceLeetCode,
+						Name: "LeetCode",
+						Type: domain.SourceTypeWebsite,
+					},
+					SourceURL: "https://leetcode.com/problems/valid-parentheses",
+					Statement: "Validate parentheses.",
+				},
 			},
 			ProblemList: &ProblemListRef{
 				Name:      "oy4y273c",
@@ -66,7 +90,10 @@ func TestCollectWebsiteProblemList(t *testing.T) {
 		},
 	}, nil, "test", time.Second, time.Minute)
 
-	job := Job{ID: uuid.New(), MaxItemsPerSource: 2}
+	job := Job{
+		ID:                uuid.New(),
+		MaxItemsPerSource: 2,
+	}
 	candidates, truncated, err := worker.collectWebsite(context.Background(), job, JobSource{})
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +122,15 @@ func TestCollectWebsitePartialBatch(t *testing.T) {
 	worker := NewWorker(nil, nil, &stubWebsiteReader{
 		batch: WebsiteBatch{
 			RawTasks: []domain.RawTask{
-				{Source: domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite}, SourceURL: "https://leetcode.com/problems/two-sum", Statement: "Find two numbers in the array."},
+				{
+					Source: domain.Source{
+						ID:   domain.SourceLeetCode,
+						Name: "LeetCode",
+						Type: domain.SourceTypeWebsite,
+					},
+					SourceURL: "https://leetcode.com/problems/two-sum",
+					Statement: "Find two numbers in the array.",
+				},
 			},
 			Partial: true,
 			ProblemList: &ProblemListRef{
@@ -106,7 +141,10 @@ func TestCollectWebsitePartialBatch(t *testing.T) {
 		},
 	}, nil, "test", time.Second, time.Minute)
 
-	job := Job{ID: uuid.New(), MaxItemsPerSource: 10}
+	job := Job{
+		ID:                uuid.New(),
+		MaxItemsPerSource: 10,
+	}
 	candidates, truncated, err := worker.collectWebsite(context.Background(), job, JobSource{})
 	if err != nil {
 		t.Fatal(err)
@@ -124,25 +162,47 @@ func TestCollectWebsitePartialBatch(t *testing.T) {
 
 func TestWebsiteDeliveryKeepsOriginalProblemListPosition(t *testing.T) {
 	t.Parallel()
-	work := NewWorker(nil, nil, &stubWebsiteReader{batch: WebsiteBatch{
-		ProblemList: &ProblemListRef{Name: "Очереди"},
-		RawTasks: []domain.RawTask{
-			{
-				Source:    domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite},
-				SourceURL: "https://leetcode.com/problems/first/", Title: "First task", Statement: "Find the first element.",
+	work := NewWorker(nil, nil, &stubWebsiteReader{
+		batch: WebsiteBatch{
+			ProblemList: &ProblemListRef{
+				Name: "Очереди",
 			},
-			{
-				Source:    domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite},
-				SourceURL: "https://leetcode.com/problems/second/", Title: "Second task", Statement: "Find the second element.",
+			RawTasks: []domain.RawTask{
+				{
+					Source: domain.Source{
+						ID:   domain.SourceLeetCode,
+						Name: "LeetCode",
+						Type: domain.SourceTypeWebsite,
+					},
+					SourceURL: "https://leetcode.com/problems/first/",
+					Title:     "First task",
+					Statement: "Find the first element.",
+				},
+				{
+					Source: domain.Source{
+						ID:   domain.SourceLeetCode,
+						Name: "LeetCode",
+						Type: domain.SourceTypeWebsite,
+					},
+					SourceURL: "https://leetcode.com/problems/second/",
+					Title:     "Second task",
+					Statement: "Find the second element.",
+				},
 			},
 		},
-	}}, nil, "", time.Second, time.Minute)
-	items, _, err := work.collectWebsite(t.Context(), Job{ID: uuid.New(), MaxItemsPerSource: 10}, JobSource{})
+	}, nil, "", time.Second, time.Minute)
+	items, _, err := work.collectWebsite(t.Context(), Job{
+		ID:                uuid.New(),
+		MaxItemsPerSource: 10,
+	}, JobSource{})
 	if err != nil || len(items) != 2 {
 		t.Fatalf("collect problem list: %v, %v", items, err)
 	}
 	delivery := makeDelivery(items, false)
-	if err = delivery.record(map[string]int{items[0].ExternalID: 0}, []ImportResult{{ExternalID: items[0].ExternalID, Status: statusImported}}); err != nil {
+	if err = delivery.record(map[string]int{items[0].ExternalID: 0}, []ImportResult{{
+		ExternalID: items[0].ExternalID,
+		Status:     statusImported,
+	}}); err != nil {
 		t.Fatal(err)
 	}
 	retry, _ := delivery.pending(0, len(items))
@@ -154,7 +214,9 @@ func TestWebsiteDeliveryKeepsOriginalProblemListPosition(t *testing.T) {
 func TestQueuedTelegramSourceDoesNotReadWhenDisabled(t *testing.T) {
 	t.Parallel()
 	work := NewWorker(nil, nil, nil, nil, "test", time.Second, time.Minute)
-	if _, err := work.collectTelegram(t.Context(), Job{}, JobSource{Kind: sourceTelegram}); err == nil {
+	if _, err := work.collectTelegram(t.Context(), Job{}, JobSource{
+		Kind: sourceTelegram,
+	}); err == nil {
 		t.Fatal("a disabled Telegram source attempted to read a queued channel")
 	}
 }

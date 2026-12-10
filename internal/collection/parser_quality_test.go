@@ -19,12 +19,26 @@ func TestParserQualityReportsMissingFieldsWithoutRawContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	quality.record(t.Context(), sourceLeetCode, WebsiteBatch{RawTasks: []domain.RawTask{
-		{Title: "fixture-private-title", Statement: "example"},
-		{Title: "Second task", Statement: " "},
-	}}, nil)
+	quality.record(t.Context(), sourceLeetCode, WebsiteBatch{
+		RawTasks: []domain.RawTask{
+			{
+				Title:     "fixture-private-title",
+				Statement: "example",
+			},
+			{
+				Title:     "Second task",
+				Statement: " ",
+			},
+		},
+	}, nil)
 	quality.record(t.Context(), sourceCodeRun, WebsiteBatch{}, errors.New("fixture-private-upstream-message"))
-	quality.record(t.Context(), sourceCodeforces, WebsiteBatch{Partial: true, RawTasks: []domain.RawTask{{Title: "Example", Statement: "Exists"}}}, nil)
+	quality.record(t.Context(), sourceCodeforces, WebsiteBatch{
+		Partial: true,
+		RawTasks: []domain.RawTask{{
+			Title:     "Example",
+			Statement: "Exists",
+		}},
+	}, nil)
 	families, err := registry.Gather()
 	if err != nil {
 		t.Fatal(err)

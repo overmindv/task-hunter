@@ -232,7 +232,11 @@ func TestExtractor_EmptyContent(t *testing.T) {
 
 	extractor := NewExtractor()
 	raw := domain.RawTask{
-		Source:      domain.Source{ID: domain.SourceManual, Name: "Manual", Type: domain.SourceTypeManual},
+		Source: domain.Source{
+			ID:   domain.SourceManual,
+			Name: "Manual",
+			Type: domain.SourceTypeManual,
+		},
 		RawContent:  nil,
 		SourceURL:   "https://manual.example.com",
 		RetrievedAt: time.Now(),
@@ -253,7 +257,11 @@ func TestExtractor_PlainText(t *testing.T) {
 
 	extractor := NewExtractor()
 	raw := domain.RawTask{
-		Source:      domain.Source{ID: domain.SourceTelegramAlgorithms, Name: "Algo Channel", Type: domain.SourceTypeTelegram},
+		Source: domain.Source{
+			ID:   domain.SourceTelegramAlgorithms,
+			Name: "Algo Channel",
+			Type: domain.SourceTypeTelegram,
+		},
 		RawContent:  []byte("Two Sum Problem\n\nGiven an array, find two numbers that add up to target."),
 		SourceURL:   "https://t.me/algoses/123",
 		RetrievedAt: time.Now(),
@@ -278,7 +286,9 @@ func TestParser_FullText(t *testing.T) {
 	t.Parallel()
 
 	parser := NewParser()
-	task := &domain.Task{Description: readTestFile(t, "parser_full.txt")}
+	task := &domain.Task{
+		Description: readTestFile(t, "parser_full.txt"),
+	}
 
 	err := parser.Process(context.Background(), testRawTask(), task)
 	if err != nil {
@@ -306,7 +316,9 @@ func TestParser_OnlyDescription(t *testing.T) {
 	t.Parallel()
 
 	parser := NewParser()
-	task := &domain.Task{Description: readTestFile(t, "parser_only_description.txt")}
+	task := &domain.Task{
+		Description: readTestFile(t, "parser_only_description.txt"),
+	}
 
 	err := parser.Process(context.Background(), testRawTask(), task)
 	if err != nil {
@@ -321,7 +333,9 @@ func TestParser_EmptyText(t *testing.T) {
 	t.Parallel()
 
 	parser := NewParser()
-	task := &domain.Task{Description: ""}
+	task := &domain.Task{
+		Description: "",
+	}
 
 	err := parser.Process(context.Background(), testRawTask(), task)
 	if err != nil {
@@ -333,7 +347,9 @@ func TestParser_SimpleText(t *testing.T) {
 	t.Parallel()
 
 	parser := NewParser()
-	task := &domain.Task{Description: readTestFile(t, "parser_simple.txt")}
+	task := &domain.Task{
+		Description: readTestFile(t, "parser_simple.txt"),
+	}
 
 	err := parser.Process(context.Background(), testRawTask(), task)
 	if err != nil {
@@ -361,7 +377,9 @@ func TestNormalizer_Russian(t *testing.T) {
 	normalizer := NewNormalizer()
 	desc := readTestFile(t, "normalizer_russian.txt")
 
-	task := &domain.Task{Description: desc}
+	task := &domain.Task{
+		Description: desc,
+	}
 	err := normalizer.Process(context.Background(), testRawTask(), task)
 	if err != nil {
 		t.Fatalf("normalizer: %v", err)
@@ -384,7 +402,9 @@ func TestNormalizer_RussianGolden(t *testing.T) {
 	normalizer := NewNormalizer()
 	desc := readTestFile(t, "normalizer_russian.txt")
 
-	task := &domain.Task{Description: desc}
+	task := &domain.Task{
+		Description: desc,
+	}
 	err := normalizer.Process(context.Background(), testRawTask(), task)
 	if err != nil {
 		t.Fatalf("normalizer: %v", err)
@@ -449,9 +469,18 @@ func TestNormalizer_EmptyExamplesRemoval(t *testing.T) {
 	normalizer := NewNormalizer()
 	task := &domain.Task{
 		Examples: []domain.Example{
-			{Input: "in1", Output: "out1"},
-			{Input: "", Output: ""},
-			{Input: "in3", Output: "out3"},
+			{
+				Input:  "in1",
+				Output: "out1",
+			},
+			{
+				Input:  "",
+				Output: "",
+			},
+			{
+				Input:  "in3",
+				Output: "out3",
+			},
 		},
 	}
 
@@ -510,7 +539,9 @@ func TestValidator_UnknownSourceID(t *testing.T) {
 
 	validator := NewValidator()
 	task := validTestTask()
-	task.Source = domain.Source{ID: "unknown_source"}
+	task.Source = domain.Source{
+		ID: "unknown_source",
+	}
 
 	err := validator.Process(context.Background(), testRawTask(), task)
 	if err == nil {
@@ -553,13 +584,20 @@ func validTestTask() *domain.Task {
 	return &domain.Task{
 		Title:       "Two Sum",
 		Description: "Given an array of integers nums and an integer target, return indices of the two numbers.",
-		Source:      domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite},
-		SourceURL:   "https://leetcode.com/problems/two-sum",
-		SourceHash:  "test_hash",
-		Type:        domain.TaskTypeAlgorithm,
-		Difficulty:  domain.DifficultyEasy,
-		Examples:    []domain.Example{{Input: "in", Output: "out"}},
-		Tags:        []domain.Tag{"array"},
+		Source: domain.Source{
+			ID:   domain.SourceLeetCode,
+			Name: "LeetCode",
+			Type: domain.SourceTypeWebsite,
+		},
+		SourceURL:  "https://leetcode.com/problems/two-sum",
+		SourceHash: "test_hash",
+		Type:       domain.TaskTypeAlgorithm,
+		Difficulty: domain.DifficultyEasy,
+		Examples: []domain.Example{{
+			Input:  "in",
+			Output: "out",
+		}},
+		Tags: []domain.Tag{"array"},
 	}
 }
 
@@ -594,7 +632,11 @@ func TestExtractorAndParserInPipeline(t *testing.T) {
 
 func testRawTask() domain.RawTask {
 	return domain.RawTask{
-		Source:      domain.Source{ID: domain.SourceLeetCode, Name: "LeetCode", Type: domain.SourceTypeWebsite},
+		Source: domain.Source{
+			ID:   domain.SourceLeetCode,
+			Name: "LeetCode",
+			Type: domain.SourceTypeWebsite,
+		},
 		RawContent:  []byte("test content"),
 		SourceURL:   "https://leetcode.com/problems/two-sum",
 		RetrievedAt: time.Date(2024, 1, 15, 10, 0, 0, 0, time.UTC),

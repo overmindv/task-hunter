@@ -18,13 +18,26 @@ func TestProblemToStructuredRawTask(t *testing.T) {
 	inputURL := "https://contest-problem-files.s3-private.mds.yandex.net/input"
 	outputURL := "https://contest-problem-files.s3-private.mds.yandex.net/output"
 	page := fmt.Sprintf(`<html><body><main><h1>Ход конём</h1><dl><dt>Ограничение времени</dt><dd>1 с</dd></dl></main><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"values":{"problem":{"slug":"knight-move","title":"Ход конём","difficulty":"EASY","tags":["dp"],"statements":{"renderedStatements":{"url":%q},"samples":[{"input":{"s3File":{"url":%q}},"output":{"s3File":{"url":%q}}}]}}}}}}</script></body></html>`, statementURL, inputURL, outputURL)
-	mock := &mockHTTPClient{responses: map[string]mockResponse{
-		statementURL: {statusCode: 200, body: `{"legend":"<p>Найдите число маршрутов.</p>","inputFormat":"<p>Даны N и M.</p>","outputFormat":"<p>Выведите ответ.</p>"}`},
-		inputURL:     {statusCode: 200, body: "3 3\n"},
-		outputURL:    {statusCode: 200, body: "2\n"},
-	}}
+	mock := &mockHTTPClient{
+		responses: map[string]mockResponse{
+			statementURL: {
+				statusCode: 200,
+				body:       `{"legend":"<p>Найдите число маршрутов.</p>","inputFormat":"<p>Даны N и M.</p>","outputFormat":"<p>Выведите ответ.</p>"}`,
+			},
+			inputURL: {
+				statusCode: 200,
+				body:       "3 3\n",
+			},
+			outputURL: {
+				statusCode: 200,
+				body:       "2\n",
+			},
+		},
+	}
 	collector := NewCollector(domain.SourceCodeRun, mock).WithMinInterval(time.Millisecond)
-	raw, err := collector.problemToStructuredRawTask(context.Background(), catalogProblem{Slug: "knight-move"}, page)
+	raw, err := collector.problemToStructuredRawTask(context.Background(), catalogProblem{
+		Slug: "knight-move",
+	}, page)
 	if err != nil {
 		t.Fatal(err)
 	}

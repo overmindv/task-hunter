@@ -23,7 +23,9 @@ type Store struct {
 
 // NewStore создаёт repository очереди заданий.
 func NewStore(db *pgxpool.Pool) *Store {
-	return &Store{db: db}
+	return &Store{
+		db: db,
+	}
 }
 
 // Ping проверяет готовность PostgreSQL.
@@ -210,7 +212,10 @@ func (s *Store) Claim(ctx context.Context, owner string, lease time.Duration) (*
 
 // RenewLease продлевает аренду только текущему владельцу активного задания.
 func (s *Store) RenewLease(ctx context.Context, id uuid.UUID, owner string, lease time.Duration) error {
-	return s.withLease(ctx, Job{ID: id, LeaseToken: owner}, func(tx pgx.Tx) error {
+	return s.withLease(ctx, Job{
+		ID:         id,
+		LeaseToken: owner,
+	}, func(tx pgx.Tx) error {
 		renew := jobs.UPDATE(jobs.LeaseExpiresAt, jobs.UpdatedAt).
 			SET(leaseExpiration(lease), jet.NOW()).
 			WHERE(jobs.ID.EQ(jet.UUID(id)))

@@ -45,7 +45,9 @@ func TestSaveIfNotDuplicate_Unit_New(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo := &mockRepo{tasks: make(map[string]*domain.Task)}
+	repo := &mockRepo{
+		tasks: make(map[string]*domain.Task),
+	}
 
 	task := domain.Task{
 		Title:      "Test",
@@ -66,7 +68,9 @@ func TestSaveIfNotDuplicate_Unit_Dup(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo := &mockRepo{tasks: make(map[string]*domain.Task)}
+	repo := &mockRepo{
+		tasks: make(map[string]*domain.Task),
+	}
 
 	task := domain.Task{
 		Title:      "Test",
@@ -92,11 +96,15 @@ func TestSaveIfNotDuplicate_Unit_AutoHash(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	repo := &mockRepo{tasks: make(map[string]*domain.Task)}
+	repo := &mockRepo{
+		tasks: make(map[string]*domain.Task),
+	}
 
 	task := domain.Task{
-		Title:       "Test",
-		Source:      domain.Source{ID: "test_source"},
+		Title: "Test",
+		Source: domain.Source{
+			ID: "test_source",
+		},
 		SourceURL:   "http://example.com",
 		Description: "test description",
 	}
@@ -121,17 +129,23 @@ func TestSaveIfNotDuplicate_Unit_AutoHash(t *testing.T) {
 func TestEnsureFilter(t *testing.T) {
 	t.Parallel()
 
-	f := EnsureFilter(Filter{Limit: 0})
+	f := EnsureFilter(Filter{
+		Limit: 0,
+	})
 	if f.Limit != defaultLimit {
 		t.Errorf("expected default limit %d, got %d", defaultLimit, f.Limit)
 	}
 
-	f = EnsureFilter(Filter{Limit: 999})
+	f = EnsureFilter(Filter{
+		Limit: 999,
+	})
 	if f.Limit != defaultMaxLimit {
 		t.Errorf("expected max limit %d, got %d", defaultMaxLimit, f.Limit)
 	}
 
-	f = EnsureFilter(Filter{Offset: -1})
+	f = EnsureFilter(Filter{
+		Offset: -1,
+	})
 	if f.Offset != 0 {
 		t.Errorf("expected 0 offset, got %d", f.Offset)
 	}

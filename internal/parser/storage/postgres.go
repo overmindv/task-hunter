@@ -20,7 +20,9 @@ type PostgresRepository struct {
 
 // NewPostgresRepository создаёт новый репозиторий.
 func NewPostgresRepository(db *sql.DB) *PostgresRepository {
-	return &PostgresRepository{db: db}
+	return &PostgresRepository{
+		db: db,
+	}
 }
 
 // Save сохраняет задачу с примерами и тегами в одной транзакции.
@@ -179,7 +181,9 @@ func (r *PostgresRepository) GetByID(ctx context.Context, id string) (*domain.Ta
 		return nil, fmt.Errorf("get task by id: %w", err)
 	}
 	if len(tasks) == 0 {
-		return nil, &TaskNotFoundError{ID: id}
+		return nil, &TaskNotFoundError{
+			ID: id,
+		}
 	}
 
 	task := taskFromModel(&tasks[0])

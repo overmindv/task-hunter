@@ -217,7 +217,11 @@ func TestTextLengthWithoutCode(t *testing.T) {
 func TestParseMessage_SameContent(t *testing.T) {
 	t.Parallel()
 
-	msg := MessageInfo{ID: 1, Text: "Same text", Timestamp: time.Now()}
+	msg := MessageInfo{
+		ID:        1,
+		Text:      "Same text",
+		Timestamp: time.Now(),
+	}
 
 	raw1 := ParseMessage(msg, "algoses", domain.SourceTelegramAlgorithms)
 	raw2 := ParseMessage(msg, "algoses", domain.SourceTelegramAlgorithms)

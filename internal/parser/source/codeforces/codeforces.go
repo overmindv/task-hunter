@@ -195,7 +195,10 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 	if err != nil {
 		return domain.RawTask{}, fmt.Errorf("codeforces: direct request: %w", err)
 	}
-	directTask := c.problemToRawTask(cfProblem{ContestID: contestID, Index: parts[3]}, html)
+	directTask := c.problemToRawTask(cfProblem{
+		ContestID: contestID,
+		Index:     parts[3],
+	}, html)
 	if directTask.Title != "" && directTask.Statement != "" {
 		return directTask, nil
 	}
@@ -470,7 +473,10 @@ func parseHTMLExamples(problem *goquery.Selection) []domain.Example {
 	examples := make([]domain.Example, 0, min(len(inputs), len(outputs)))
 	for index := 0; index < len(inputs) && index < len(outputs); index++ {
 		if inputs[index] != "" && outputs[index] != "" {
-			examples = append(examples, domain.Example{Input: inputs[index], Output: outputs[index]})
+			examples = append(examples, domain.Example{
+				Input:  inputs[index],
+				Output: outputs[index],
+			})
 		}
 	}
 
@@ -522,7 +528,10 @@ func parseReaderExamples(lines []string) []domain.Example {
 		}
 		output := strings.Join(lines[outputStart:index], "\n")
 		if strings.TrimSpace(input) != "" && strings.TrimSpace(output) != "" {
-			examples = append(examples, domain.Example{Input: input, Output: output})
+			examples = append(examples, domain.Example{
+				Input:  input,
+				Output: output,
+			})
 		}
 	}
 

@@ -38,7 +38,9 @@ var (
 	sourceCooldown = struct {
 		mu    sync.Mutex
 		until map[string]time.Time
-	}{until: make(map[string]time.Time)}
+	}{
+		until: make(map[string]time.Time),
+	}
 )
 
 // HTTPClient загружает открытые HTTPS-ресурсы без прокси и переадресации.
@@ -60,10 +62,13 @@ func NewHTTPClient(timeout time.Duration) *HTTPClient {
 		MaxResponseHeaderBytes: 1 << 20,
 	}
 
-	return &HTTPClient{http: &http.Client{
-		Transport: transport, Timeout: timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}}
+	return &HTTPClient{
+		http: &http.Client{
+			Transport:     transport,
+			Timeout:       timeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+	}
 }
 
 func (c *HTTPClient) Do(req *http.Request) (*http.Response, error) {
@@ -134,7 +139,9 @@ func dialPublicSource(ctx context.Context, network, endpoint string) (net.Conn, 
 			return nil, errors.New("source resolved to a non-public address")
 		}
 	}
-	dialer := net.Dialer{Timeout: 4 * time.Second}
+	dialer := net.Dialer{
+		Timeout: 4 * time.Second,
+	}
 	for _, address := range addresses {
 		// Подключаемся к проверенному адресу. Имя TLS берётся из исходного URL.
 		connection, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(address.String(), port))

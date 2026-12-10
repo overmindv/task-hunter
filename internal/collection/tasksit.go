@@ -38,9 +38,11 @@ type TasksClient struct {
 // NewTasksClient создаёт клиент internal ingestion API.
 func NewTasksClient(baseURL, token string, timeout time.Duration, maxRetries int) *TasksClient {
 	return &TasksClient{
-		baseURL:    strings.TrimRight(baseURL, "/"),
-		token:      token,
-		httpClient: &http.Client{Timeout: timeout},
+		baseURL: strings.TrimRight(baseURL, "/"),
+		token:   token,
+		httpClient: &http.Client{
+			Timeout: timeout,
+		},
 		maxRetries: maxRetries,
 	}
 }

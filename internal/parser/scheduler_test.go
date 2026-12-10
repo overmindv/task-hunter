@@ -83,7 +83,9 @@ func TestRunOnce_Simple(t *testing.T) {
 	collector := &mockCollector{
 		id: domain.SourceCodeforces,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://codeforces.com/1"},
+			{
+				SourceURL: "https://codeforces.com/1",
+			},
 		},
 	}
 	sm := source.NewManager(collector)
@@ -123,14 +125,20 @@ func TestRunOnce_MultipleSources(t *testing.T) {
 	c1 := &mockCollector{
 		id: domain.SourceCodeforces,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://codeforces.com/1"},
-			{SourceURL: "https://codeforces.com/2"},
+			{
+				SourceURL: "https://codeforces.com/1",
+			},
+			{
+				SourceURL: "https://codeforces.com/2",
+			},
 		},
 	}
 	c2 := &mockCollector{
 		id: domain.SourceLeetCode,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://leetcode.com/1"},
+			{
+				SourceURL: "https://leetcode.com/1",
+			},
 		},
 	}
 	sm := source.NewManager(c1, c2)
@@ -172,7 +180,9 @@ func TestRunOnce_SourceError(t *testing.T) {
 	c2 := &mockCollector{
 		id: domain.SourceLeetCode,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://leetcode.com/1"},
+			{
+				SourceURL: "https://leetcode.com/1",
+			},
 		},
 	}
 	sm := source.NewManager(c1, c2)
@@ -210,8 +220,12 @@ func TestRunOnce_PipelineError(t *testing.T) {
 	collector := &mockCollector{
 		id: domain.SourceCodeforces,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://codeforces.com/1"},
-			{SourceURL: "https://codeforces.com/2"},
+			{
+				SourceURL: "https://codeforces.com/1",
+			},
+			{
+				SourceURL: "https://codeforces.com/2",
+			},
 		},
 	}
 	sm := source.NewManager(collector)
@@ -252,8 +266,12 @@ func TestRunOnce_Duplicate(t *testing.T) {
 	collector := &mockCollector{
 		id: domain.SourceCodeforces,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://codeforces.com/1"},
-			{SourceURL: "https://codeforces.com/2"},
+			{
+				SourceURL: "https://codeforces.com/1",
+			},
+			{
+				SourceURL: "https://codeforces.com/2",
+			},
 		},
 	}
 	sm := source.NewManager(collector)
@@ -285,7 +303,9 @@ func TestRunOnce_ContextCancelled(t *testing.T) {
 	collector := &mockCollector{
 		id: domain.SourceCodeforces,
 		tasks: []domain.RawTask{
-			{SourceURL: "https://codeforces.com/1"},
+			{
+				SourceURL: "https://codeforces.com/1",
+			},
 		},
 	}
 	sm := source.NewManager(collector)
@@ -316,7 +336,9 @@ func TestRunOnce_ContextCancelled(t *testing.T) {
 func TestStop_NoBlock(t *testing.T) {
 	t.Parallel()
 
-	collector := &mockCollector{id: domain.SourceCodeforces}
+	collector := &mockCollector{
+		id: domain.SourceCodeforces,
+	}
 	sm := source.NewManager(collector)
 
 	pl := &pipeline.Pipeline{}
@@ -365,7 +387,9 @@ func TestStop_NoBlock(t *testing.T) {
 func TestStart_InvalidCron(t *testing.T) {
 	t.Parallel()
 
-	collector := &mockCollector{id: domain.SourceCodeforces}
+	collector := &mockCollector{
+		id: domain.SourceCodeforces,
+	}
 	sm := source.NewManager(collector)
 
 	pl := &pipeline.Pipeline{}

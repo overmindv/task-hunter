@@ -1,136 +1,86 @@
 package classifier
 
 import (
-	"context"
+	"strings"
 	"testing"
 
 	"github.com/overmindv/task-hunter/internal/parser/domain"
 )
 
-// TestClassifyDifficulty проверяет определение сложности через RuleBasedClassifier.
-
-func TestClassifyDifficulty_EasyByMarkers(t *testing.T) {
+func TestClassifyDifficulty(t *testing.T) {
 	t.Parallel()
 
-	c := NewRuleBasedClassifier()
-	ctx := context.Background()
-
-	task := &domain.Task{
-		Title:       "Простая задача",
-		Description: "Самая простая задача на базовые операции. Подойдёт для начинающих.",
+	tests := []struct {
+		name string
+		task domain.Task
+		want domain.Difficulty
+	}{
+		{
+			name: "маркеры лёгкой задачи",
+			task: domain.Task{
+				Title:       "Простая задача",
+				Description: "Самая простая задача на базовые операции. Подойдёт для начинающих.",
+			},
+			want: domain.DifficultyEasy,
+		},
+		{
+			name: "маркеры сложной задачи",
+			task: domain.Task{
+				Title:       "Сложная задача",
+				Description: "Это продвинутая задача на LCA и heavy-light декомпозицию. Требуется реализовать max flow алгоритм.",
+			},
+			want: domain.DifficultyHard,
+		},
+		{
+			name: "средняя длина без маркеров",
+			task: domain.Task{
+				Title: "Обычная задача",
+				Description: "Реализуйте функцию, которая принимает на вход список целых чисел и возвращает их сумму. " +
+					"Используйте итеративный подход. Обработайте случай пустых данных. " +
+					"Напишите проверки для корректности работы функции. " +
+					"Это стандартная задача на операции с данными. " +
+					"Добавим ещё несколько предложений, чтобы длина описания была достаточной, " +
+					"но при этом она оставалась в диапазоне средних значений.",
+			},
+			want: domain.DifficultyMedium,
+		},
+		{
+			name: "короткое описание",
+			task: domain.Task{
+				Title:       "A+B",
+				Description: "Найдите сумму двух чисел.",
+			},
+			want: domain.DifficultyEasy,
+		},
+		{
+			name: "длинное описание",
+			task: domain.Task{
+				Title:       "Complex problem",
+				Description: strings.Repeat("x", 2500),
+			},
+			want: domain.DifficultyHard,
+		},
+		{
+			name: "пустое описание",
+			task: domain.Task{
+				Title:       "",
+				Description: "",
+			},
+			want: domain.DifficultyMedium,
+		},
 	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 
-	if err := c.Classify(ctx, task); err != nil {
-		t.Fatalf("Classify: %v", err)
-	}
-	if task.Difficulty != domain.DifficultyEasy {
-		t.Errorf("expected Easy, got %s", task.Difficulty.String())
-	}
-}
-
-func TestClassifyDifficulty_HardByMarkers(t *testing.T) {
-	t.Parallel()
-
-	c := NewRuleBasedClassifier()
-	ctx := context.Background()
-
-	task := &domain.Task{
-		Title:       "Сложная задача",
-		Description: "Это продвинутая задача на LCA и heavy-light декомпозицию. Требуется реализовать max flow алгоритм.",
-	}
-
-	if err := c.Classify(ctx, task); err != nil {
-		t.Fatalf("Classify: %v", err)
-	}
-	if task.Difficulty != domain.DifficultyHard {
-		t.Errorf("expected Hard, got %s", task.Difficulty.String())
-	}
-}
-
-func TestClassifyDifficulty_MediumByDefault(t *testing.T) {
-	t.Parallel()
-
-	c := NewRuleBasedClassifier()
-	ctx := context.Background()
-
-	task := &domain.Task{
-		Title: "Обычная задача",
-		Description: "Реализуйте функцию, которая принимает на вход список целых чисел и возвращает их сумму. " +
-			"Используйте итеративный подход. Обработайте случай пустых данных. " +
-			"Напишите проверки для корректности работы функции. " +
-			"Это стандартная задача на операции с данными. " +
-			"Добавим ещё несколько предложений, чтобы длина описания была достаточной, " +
-			"но при этом она оставалась в диапазоне средних значений.",
-	}
-
-	if err := c.Classify(ctx, task); err != nil {
-		t.Fatalf("Classify: %v", err)
-	}
-	if task.Difficulty != domain.DifficultyMedium {
-		t.Errorf("expected Medium, got %s", task.Difficulty.String())
-	}
-}
-
-func TestClassifyDifficulty_EasyByLength(t *testing.T) {
-	t.Parallel()
-
-	c := NewRuleBasedClassifier()
-	ctx := context.Background()
-
-	task := &domain.Task{
-		Title:       "A+B",
-		Description: "Найдите сумму двух чисел.",
-	}
-
-	if err := c.Classify(ctx, task); err != nil {
-		t.Fatalf("Classify: %v", err)
-	}
-	if task.Difficulty != domain.DifficultyEasy {
-		t.Errorf("expected Easy (short description), got %s", task.Difficulty.String())
-	}
-}
-
-func TestClassifyDifficulty_HardByLength(t *testing.T) {
-	t.Parallel()
-
-	c := NewRuleBasedClassifier()
-	ctx := context.Background()
-
-	// Создаём длинное описание (> 2000 символов)
-	longDesc := make([]byte, 2500)
-	for i := range longDesc {
-		longDesc[i] = 'x'
-	}
-
-	task := &domain.Task{
-		Title:       "Complex problem",
-		Description: string(longDesc),
-	}
-
-	if err := c.Classify(ctx, task); err != nil {
-		t.Fatalf("Classify: %v", err)
-	}
-	if task.Difficulty != domain.DifficultyHard {
-		t.Errorf("expected Hard (long description), got %s", task.Difficulty.String())
-	}
-}
-
-func TestClassifyDifficulty_EmptyDescription(t *testing.T) {
-	t.Parallel()
-
-	c := NewRuleBasedClassifier()
-	ctx := context.Background()
-
-	task := &domain.Task{
-		Title:       "",
-		Description: "",
-	}
-
-	if err := c.Classify(ctx, task); err != nil {
-		t.Fatalf("Classify: %v", err)
-	}
-	if task.Difficulty != domain.DifficultyMedium {
-		t.Errorf("expected Medium for empty description, got %s", task.Difficulty.String())
+			task := tt.task
+			if err := NewRuleBasedClassifier().Classify(t.Context(), &task); err != nil {
+				t.Fatalf("Classify: %v", err)
+			}
+			if task.Difficulty != tt.want {
+				t.Errorf("difficulty = %s, want %s", task.Difficulty, tt.want)
+			}
+		})
 	}
 }
 

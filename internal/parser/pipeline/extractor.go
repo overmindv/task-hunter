@@ -106,7 +106,10 @@ func extractFromHTML(htmlContent string) extractedContent {
 		// Если HTML невалидный — пробуем как plain text
 		title, desc := extractTitleFromPlain(htmlContent)
 
-		return extractedContent{title: title, text: desc}
+		return extractedContent{
+			title: title,
+			text:  desc,
+		}
 	}
 
 	// Удаляем скрипты и стили
@@ -145,7 +148,10 @@ func extractFromHTML(htmlContent string) extractedContent {
 		text = strings.TrimSpace(doc.Find("body").Text())
 	}
 
-	return extractedContent{title: title, text: text}
+	return extractedContent{
+		title: title,
+		text:  text,
+	}
 }
 
 // extractTextFromNode извлекает читаемый текст из HTML-узла.
@@ -191,7 +197,10 @@ func extractFromJSON(jsonContent string) extractedContent {
 		text = extractJSONStringField(jsonContent, "description")
 	}
 
-	return extractedContent{title: title, text: text}
+	return extractedContent{
+		title: title,
+		text:  text,
+	}
 }
 
 // extractJSONStringField извлекает значение строкового поля из JSON.
