@@ -31,13 +31,10 @@ func NewValidator() *Validator {
 }
 
 // Process проверяет задачу.
-func (v *Validator) Process(ctx context.Context, _ domain.RawTask, task *domain.Task) error {
+func (v *Validator) Process(ctx context.Context, raw domain.RawTask, task *domain.Task) error {
 	_ = ctx
 
-	// 1. Обязательные поля
-	if task.Description == "" {
-		return fmt.Errorf("validator: description is required")
-	}
+	// 1. Обязательная атрибуция
 	if task.SourceURL == "" {
 		return fmt.Errorf("validator: source_url is required")
 	}
@@ -66,7 +63,11 @@ func (v *Validator) Process(ctx context.Context, _ domain.RawTask, task *domain.
 	}
 
 	// 5. Валидация через task.Validate() (проверяет domain-правила)
-	if err := task.Validate(); err != nil {
+	validate := task.Validate
+	if raw.HasWebsiteAttribution() {
+		validate = task.ValidateCandidate
+	}
+	if err := validate(); err != nil {
 		return fmt.Errorf("validator: %w", err)
 	}
 
