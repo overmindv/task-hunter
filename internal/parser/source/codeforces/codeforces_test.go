@@ -407,3 +407,20 @@ func formatRawTask(raw domain.RawTask) string {
 func fmtLen(n int) string {
 	return strings.TrimSpace(strings.Join(strings.Split(strings.Repeat("x", n), ""), ""))
 }
+
+func TestCollectURLDoesNotUseReaderOnAccessDenied(t *testing.T) {
+	t.Parallel()
+	for _, html := range []string{"<title>Just a moment</title>", ""} {
+		responses := map[string]string{}
+		if html != "" {
+			responses["https://codeforces.com/problemset/problem/1/A"] = html
+		}
+		mock := &mockHTTPClient{responses: responses}
+		collector := NewCollector(domain.SourceCodeforces, mock).WithMinInterval(time.Millisecond)
+		_, err := collector.CollectURL(t.Context(), "https://codeforces.com/problemset/problem/1/A")
+		_ = collector.Close()
+		if err == nil || mock.callCount != 1 {
+			t.Fatalf("access denial must stop the load: calls=%d err=%v", mock.callCount, err)
+		}
+	}
+}
