@@ -380,13 +380,17 @@ func (s *Store) StartSource(ctx context.Context, job Job, id uuid.UUID) error {
 	})
 }
 
-// FinishSource сохраняет итог источника только при действующей аренде.
+// FinishSource сохраняет результат попытки. Снимок нужен только источнику, который ещё в очереди.
 func (s *Store) FinishSource(ctx context.Context, job Job, source JobSource) error {
 	return s.withLease(ctx, job, func(tx pgx.Tx) error {
+		delivery := jet.NULL
+		if source.Status == SourceQueued {
+			delivery = jobSources.DeliverySnapshot
+		}
 		finish := jobSources.UPDATE(jobSources.Status, jobSources.CollectedTotal, jobSources.ImportedTotal,
-			jobSources.DuplicatesTotal, jobSources.InvalidTotal, jobSources.ErrorMessage, jobSources.UpdatedAt).
+			jobSources.DuplicatesTotal, jobSources.InvalidTotal, jobSources.ErrorMessage, jobSources.UpdatedAt, jobSources.DeliverySnapshot).
 			SET(string(source.Status), source.CollectedTotal, source.ImportedTotal,
-				source.DuplicatesTotal, source.InvalidTotal, source.ErrorMessage, jet.NOW()).
+				source.DuplicatesTotal, source.InvalidTotal, source.ErrorMessage, jet.NOW(), delivery).
 			WHERE(jobSources.ID.EQ(jet.UUID(source.ID)).AND(jobSources.JobID.EQ(jet.UUID(job.ID))))
 		tag, err := execStmt(ctx, tx, finish)
 		if err != nil {
