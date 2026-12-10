@@ -4,6 +4,7 @@ package domain
 import (
 	"crypto/sha256"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -161,6 +162,11 @@ type RawTask struct {
 	Tags        []Tag      // Теги из источника
 }
 
+// HasWebsiteAttribution отличает результат адаптера сайта от сырого HTML.
+func (r RawTask) HasWebsiteAttribution() bool {
+	return r.Source.Type == SourceTypeWebsite && strings.TrimSpace(r.Title) != "" && r.SourceURL != ""
+}
+
 // Task — нормализованная задача в едином формате платформы.
 type Task struct {
 	ID          string     // UUID задачи
@@ -181,10 +187,19 @@ type Task struct {
 // Validate проверяет обязательные поля задачи.
 // Возвращает ошибку, если задача не проходит валидацию.
 func (t *Task) Validate() error {
+	return t.validate(false)
+}
+
+// ValidateCandidate сохраняет атрибутированный материал для редактора даже без условия.
+func (t *Task) ValidateCandidate() error {
+	return t.validate(true)
+}
+
+func (t *Task) validate(allowEmptyStatement bool) error {
 	if t.Title == "" {
 		return fmt.Errorf("title is required")
 	}
-	if t.Description == "" {
+	if t.Description == "" && !allowEmptyStatement {
 		return fmt.Errorf("description is required")
 	}
 	if t.SourceURL == "" {

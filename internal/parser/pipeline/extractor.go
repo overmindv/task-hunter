@@ -39,6 +39,11 @@ func (e *Extractor) Process(ctx context.Context, raw domain.RawTask, task *domai
 	task.Difficulty = raw.Difficulty
 	task.Tags = append([]domain.Tag(nil), raw.Tags...)
 
+	// Для задачи, уже разобранной адаптером, не подменяем пропущенное условие всей страницей.
+	if raw.HasWebsiteAttribution() {
+		return nil
+	}
+
 	content := string(raw.RawContent)
 	if content == "" {
 		if task.Title == "" {

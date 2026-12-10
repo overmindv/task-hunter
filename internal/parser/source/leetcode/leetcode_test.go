@@ -229,8 +229,8 @@ func TestCollect_WithProblemset(t *testing.T) {
 		responses: []mockResponse{
 			{statusCode: 200, body: readFixture(t, "problemset.json")},
 			{statusCode: 200, body: readFixture(t, "problem_two_sum.json")},
-			{statusCode: 200, body: readFixture(t, "problem_two_sum.json")},
-			{statusCode: 200, body: readFixture(t, "problem_two_sum.json")},
+			{statusCode: 200, body: readFixture(t, "problem_add_two_numbers.json")},
+			{statusCode: 200, body: `{"data":{"question":{"questionId":"23","title":"Merge k Sorted Lists","titleSlug":"merge-k-sorted-lists","difficulty":"Hard","content":"<p>Merge sorted lists.</p>"}}}`},
 		},
 	}
 

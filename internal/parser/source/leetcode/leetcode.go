@@ -184,6 +184,7 @@ type lcQuestionDetail struct {
 	TitleSlug        string  `json:"titleSlug"`
 	Difficulty       string  `json:"difficulty"`
 	Content          string  `json:"content"`
+	PaidOnly         *bool   `json:"isPaidOnly"`
 	TopicTags        []lcTag `json:"topicTags"`
 	ExampleTestcases string  `json:"exampleTestcases"`
 	SampleTestCase   string  `json:"sampleTestCase"`
@@ -216,6 +217,7 @@ const questionQuery = `query questionData($titleSlug: String!) {
     titleSlug
     difficulty
     content
+    isPaidOnly
     topicTags { name }
 	exampleTestcases
 	sampleTestCase
@@ -276,9 +278,7 @@ func (c *Collector) Collect(ctx context.Context) ([]domain.RawTask, error) {
 			continue
 		}
 
-		// Проверяем, что задача содержит условие
-		if detail.Content == "" {
-			slog.Warn("leetcode: question has no content, skipping", "slug", p.TitleSlug)
+		if !detail.isImportable(p.TitleSlug) {
 
 			continue
 		}
@@ -305,7 +305,7 @@ func (c *Collector) CollectURL(ctx context.Context, rawURL string) (domain.RawTa
 	if err != nil {
 		return domain.RawTask{}, fmt.Errorf("leetcode: fetch direct task: %w", err)
 	}
-	if detail.Content == "" || DetectBlockingPage(detail.Content) {
+	if !detail.isImportable(parts[1]) {
 		return domain.RawTask{}, fmt.Errorf("leetcode: task content is unavailable")
 	}
 
@@ -351,7 +351,7 @@ func (c *Collector) CollectProblemListURL(ctx context.Context, rawURL string) ([
 
 			continue
 		}
-		if detail.Content == "" || DetectBlockingPage(detail.Content) {
+		if !detail.isImportable(p.TitleSlug) {
 			skipped++
 
 			continue
@@ -515,6 +515,19 @@ func (c *Collector) doGQL(ctx context.Context, req gqlRequest) ([]byte, error) {
 }
 
 // problemToRawTask преобразует lcQuestionDetail в RawTask.
+// isImportable требует подтверждения публичного доступа, когда условия нет.
+func (q *lcQuestionDetail) isImportable(expectedSlug string) bool {
+	if q.TitleSlug != expectedSlug || strings.TrimSpace(q.Title) == "" ||
+		(q.PaidOnly != nil && *q.PaidOnly) || DetectBlockingPage(q.Content) {
+		return false
+	}
+	if strings.TrimSpace(q.Content) != "" {
+		return true
+	}
+
+	return q.PaidOnly != nil && strings.TrimSpace(q.QuestionID) != ""
+}
+
 func (c *Collector) problemToRawTask(q *lcQuestionDetail) domain.RawTask {
 	problemURL := fmt.Sprintf("%s/problems/%s", c.baseURL, q.TitleSlug)
 	tags := make([]domain.Tag, len(q.TopicTags))
