@@ -58,3 +58,7 @@ Thumbs.db
 
 # --- Migration metadata (goose) ---
 *.db_version
+
+# Локальная авторизация Telegram
+.local/
+*.session

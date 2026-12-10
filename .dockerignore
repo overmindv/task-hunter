@@ -41,3 +41,8 @@ CLAUDE.md
 
 # --- Jet codegen ---
 internal/parser/storage/jet/
+
+# Локальная авторизация Telegram
+.local/
+*.session
+**/*.session

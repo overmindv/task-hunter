@@ -1,32 +1,38 @@
-# Подготовка Telegram session
+# Сеанс Telegram для сбора задач
 
-`task-hunter` не выполняет интерактивную авторизацию при запуске. MTProto session создаётся один раз локально и помещается в закрытый writable volume. Файл session эквивалентен учётным данным: его нельзя коммитить, отправлять в логи или хранить в ConfigMap/Secret в открытом виде.
+Обычная сборка Task Hunter работает с сайтами и не включает Telegram.
+Для Telegram нужен отдельный бинарник с тегом `telegram` и аккаунт с доступом
+к каналам из разрешённого списка. Вход выполняется отдельно, в терминале.
 
-## Создание session
+## Подготовка и повторный вход
+
+Создайте отдельный каталог с правами `0700`. Укажите API ID и API hash из
+личного кабинета Telegram, телефон и путь к файлу. Пароль 2FA нужен только
+для аккаунтов, где он включён.
 
 ```bash
-mkdir -p .local/telegram
-chmod 700 .local/telegram
-export TELEGRAM_API_ID=123456
-export TELEGRAM_API_HASH='значение с my.telegram.org'
-export TELEGRAM_PHONE='+79990000000'
+install -d -m 700 .local/telegram
 export TELEGRAM_SESSION_PATH="$PWD/.local/telegram/telegram.session"
-# Только если на аккаунте включён пароль 2FA:
-export TELEGRAM_2FA_PASSWORD='пароль'
-go run ./cmd/telegram-session
-chmod 600 .local/telegram/telegram.session
+go run -tags telegram ./cmd/telegram-session
 ```
 
-Код подтверждения вводится в терминале и не сохраняется. После успешной проверки удалите из shell environment `TELEGRAM_PHONE` и `TELEGRAM_2FA_PASSWORD`.
+Утилита создаёт файл с правами `0600`. Код подтверждения вводится интерактивно.
+После входа уберите телефон и пароль 2FA из окружения процесса. Держите файл в
+закрытом каталоге, исключённом из общих резервных копий, логов и контекста сборки
+образов. Храните файл сеанса отдельно от базы и артефактов релиза.
 
-## Docker Compose
+Для запуска сборщика с Telegram используйте бинарник с тем же тегом и параметры
+`PARSER_TELEGRAM_ENABLED`, `PARSER_TELEGRAM_APIID`, `PARSER_TELEGRAM_APIHASH`,
+`PARSER_TELEGRAM_SESSIONPATH`, `PARSER_TELEGRAM_CHANNELS` из README.
+Готовность Task Hunter проверяет доступность его основного контура. Состояние
+Telegram видно в результате задания по конкретному каналу.
 
-В полном локальном стеке session создаётся одной интерактивной командой из каталога `infra`:
+## Отзыв и ограничение запросов
 
-```bash
-TELEGRAM_PHONE=+79990000000 make telegram-login
-```
-
-Перед этим заполните `TASK_HUNTER_TELEGRAM_API_ID` и `TASK_HUNTER_TELEGRAM_API_HASH` в `infra/.env`, получив их в разделе **API development tools** на `https://my.telegram.org`. После создания session включите `TASK_HUNTER_TELEGRAM_ENABLED=true` и выполните `make up`.
-
-Проверка выполняется по `/ready`, который остаётся `503`, пока session-файл отсутствует или пуст, затем через ручной job на одном allowlist-канале. Если bootstrap успел завершиться ошибкой до подготовки session, перезапустите `task-hunter`: failed bootstrap будет безопасно возвращён в очередь. При компрометации session завершите все другие сессии в Telegram, удалите локальный файл и создайте его заново.
+- Если сеанс отозван, остановите Telegram-сбор, завершите соответствующий сеанс
+  в Telegram и заново выполните интерактивный вход с чистым файлом. При утечке
+  проверьте список активных устройств. Сбор с сайтов продолжает работать.
+- Если Telegram ограничил запросы, дождитесь указанного в результате задания
+  времени, прежде чем повторить сбор. Сборщик запоминает паузу в текущем процессе
+  и отклоняет новые запросы к Telegram до её окончания. После перезапуска
+  ориентируйтесь по последнему результату задания.
