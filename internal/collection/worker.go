@@ -2,6 +2,7 @@ package collection
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"sort"
@@ -180,10 +181,11 @@ func (w *Worker) processSource(ctx context.Context, job Job, source JobSource) (
 		delivery = &snapshot
 	}
 
-	result.ErrorMessage, err = w.sendDelivery(ctx, job, source.ID, *delivery)
+	outcome, err := w.sendDelivery(ctx, job, source.ID, *delivery)
 	if err != nil || ctx.Err() != nil {
 		return result, err
 	}
+	result.ErrorMessage = outcome.message
 	result.CollectedTotal = len(delivery.Entries)
 	result.ImportedTotal, result.DuplicatesTotal, result.InvalidTotal = 0, 0, 0
 	for _, entry := range delivery.Entries {
@@ -198,15 +200,17 @@ func (w *Worker) processSource(ctx context.Context, job Job, source JobSource) (
 	}
 	if source.Kind == sourceTelegram && job.Trigger != triggerManual {
 		checkpoint := delivery.checkpoint(source.SourceID)
-		if checkpoint.LastMessageID > 0 {
+		if !checkpoint.LastPublishedAt.IsZero() {
 			if err = w.store.UpsertCheckpoint(ctx, job, checkpoint); err != nil {
 				return result, err
 			}
 		}
 	}
 	switch {
-	case result.ErrorMessage != "":
+	case outcome.retry:
 		result.Status = SourceQueued
+	case result.ErrorMessage != "":
+		result.Status = SourceFailed
 	case result.CollectedTotal > 0 && result.InvalidTotal == result.CollectedTotal:
 		result.ErrorMessage = "tasks не принял ни одного кандидата"
 	case delivery.Truncated:
@@ -334,9 +338,14 @@ func (w *Worker) normalize(ctx context.Context, jobID uuid.UUID, sourceID, exter
 }
 
 // importCandidates отправляет батчи и возвращает кандидатов, подтверждённых tasks.
-func (w *Worker) sendDelivery(ctx context.Context, job Job, sourceID uuid.UUID, delivery deliverySnapshot) (string, error) {
-	for start := 0; start < len(delivery.Entries); start += deliveryBatchSize {
-		end := min(start+deliveryBatchSize, len(delivery.Entries))
+type deliveryOutcome struct {
+	message string
+	retry   bool
+}
+
+func (w *Worker) sendDelivery(ctx context.Context, job Job, sourceID uuid.UUID, delivery deliverySnapshot) (deliveryOutcome, error) {
+	for start := 0; start < len(delivery.Entries); {
+		end := delivery.batchEnd(start)
 		for range deliveryAttempts {
 			candidates, indexes := delivery.pending(start, end)
 			if len(candidates) == 0 {
@@ -344,23 +353,24 @@ func (w *Worker) sendDelivery(ctx context.Context, job Job, sourceID uuid.UUID, 
 			}
 			results, err := w.sink.Import(ctx, candidates)
 			if err != nil {
-				return safeError(err), nil
+				return deliveryOutcome{message: safeError(err), retry: !errors.Is(err, errPermanentImport)}, nil
 			}
 			if err = delivery.record(indexes, results); err != nil {
-				return safeError(err), nil
+				return deliveryOutcome{message: safeError(err)}, nil
 			}
 			if err = w.store.saveDelivery(ctx, job, sourceID, delivery); err != nil {
-				return "", err
+				return deliveryOutcome{}, err
 			}
 		}
+		start = end
 	}
 	for _, entry := range delivery.Entries {
 		if entry.Status == "" {
-			return "Часть кандидатов ожидает повторной доставки.", nil
+			return deliveryOutcome{message: "Часть кандидатов ожидает повторной доставки.", retry: true}, nil
 		}
 	}
 
-	return "", nil
+	return deliveryOutcome{}, nil
 }
 
 // safeError обрезает безопасное техническое описание без входного содержимого.

@@ -1,6 +1,7 @@
 package collection
 
 import (
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -8,6 +9,8 @@ import (
 const (
 	deliveryBatchSize = 100
 	deliveryAttempts  = 3
+	deliveryBodyLimit = 1 << 20
+	deliveryEnvelope  = len(`{"items":[]}`)
 	statusDuplicate   = "duplicate"
 	statusInvalid     = "invalid"
 	statusImportError = "error"
@@ -40,6 +43,42 @@ func makeDelivery(candidates []Candidate, truncated bool) deliverySnapshot {
 	}
 
 	return deliverySnapshot{Entries: entries, Truncated: truncated}
+}
+
+func candidateBodySize(candidate Candidate) int {
+	raw, err := json.Marshal(candidate)
+	if err != nil {
+		return deliveryBodyLimit + 1
+	}
+
+	return len(raw)
+}
+
+// batchEnd учитывает общий лимит JSON на стороне Tasks, включая разделители.
+func (d deliverySnapshot) batchEnd(start int) int {
+	end := min(start+deliveryBatchSize, len(d.Entries))
+	bytes := deliveryEnvelope
+	for i := start; i < end; i++ {
+		entry := &d.Entries[i]
+		if entry.Candidate == nil {
+			continue
+		}
+		size := candidateBodySize(*entry.Candidate)
+		if size+deliveryEnvelope > deliveryBodyLimit {
+			entry.Candidate, entry.Status = nil, statusInvalid
+
+			continue
+		}
+		if bytes > deliveryEnvelope {
+			bytes++
+		}
+		bytes += size
+		if bytes > deliveryBodyLimit {
+			return i
+		}
+	}
+
+	return end
 }
 
 func (d deliverySnapshot) pending(start, end int) ([]Candidate, map[string]int) {
@@ -85,7 +124,14 @@ func (d deliverySnapshot) record(indexes map[string]int, results []ImportResult)
 func (d deliverySnapshot) checkpoint(sourceID string) Checkpoint {
 	checkpoint := Checkpoint{SourceID: sourceID}
 	for _, entry := range d.Entries {
-		if entry.Status == "" || entry.PublishedAt == nil {
+		if entry.PublishedAt == nil {
+			break
+		}
+		if entry.Status == "" {
+			if checkpoint.LastMessageID == 0 {
+				checkpoint.LastPublishedAt = *entry.PublishedAt
+			}
+
 			break
 		}
 		checkpoint.LastMessageID = entry.MessageID

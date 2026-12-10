@@ -4,12 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 )
+
+var errPermanentImport = errors.New("tasks отклонил запрос импорта")
 
 // ImportResult описывает ответ tasks для одного кандидата.
 type ImportResult struct {
@@ -63,8 +66,11 @@ func (c *TasksClient) Import(ctx context.Context, candidates []Candidate) ([]Imp
 		if callErr == nil {
 			return results, nil
 		}
+		if !retry {
+			return nil, fmt.Errorf("%w: %w", errPermanentImport, callErr)
+		}
 		lastErr = callErr
-		if !retry || attempt == c.maxRetries {
+		if attempt == c.maxRetries {
 			break
 		}
 
@@ -101,7 +107,7 @@ func (c *TasksClient) doImport(ctx context.Context, body []byte) ([]ImportResult
 		return nil, true, fmt.Errorf("read tasks response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests, fmt.Errorf("tasks returned HTTP %d", resp.StatusCode)
+		return nil, resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusRequestTimeout, fmt.Errorf("tasks returned HTTP %d", resp.StatusCode)
 	}
 
 	var response struct {
