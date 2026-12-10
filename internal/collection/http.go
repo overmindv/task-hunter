@@ -148,9 +148,9 @@ func (h *HTTPHandler) listJobs(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"items":  items,
-		"limit":  limit,
-		"offset": offset,
+		itemsField: items,
+		"limit":    limit,
+		"offset":   offset,
 	})
 }
 

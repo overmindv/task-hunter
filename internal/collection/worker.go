@@ -237,7 +237,7 @@ func (w *Worker) collectCandidates(ctx context.Context, job Job, source JobSourc
 		sort.Slice(candidates, func(i, j int) bool { return candidates[i].MessageID < candidates[j].MessageID })
 
 		return candidates, false, err
-	case "website":
+	case websiteSourceType:
 		return w.collectWebsite(ctx, job, source)
 	default:
 		return nil, false, fmt.Errorf("unsupported source kind %q", source.Kind)

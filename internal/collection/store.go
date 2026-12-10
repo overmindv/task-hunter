@@ -72,7 +72,7 @@ func (s *Store) CreateManual(ctx context.Context, actorID uuid.UUID, input Creat
 		sources = append(sources, JobSource{
 			ID:       uuid.New(),
 			JobID:    job.ID,
-			Kind:     "website",
+			Kind:     websiteSourceType,
 			SourceID: sourceID,
 			URL:      normalized,
 			Status:   SourceQueued,

@@ -57,7 +57,7 @@ func TestApp_InitNoDB(t *testing.T) {
 
 	cfg := &config.Config{
 		Database: config.DatabaseConfig{
-			DSN: "postgres://invalid:5432/nonexistent",
+			DSN: "postgres://127.0.0.1:1/nonexistent?connect_timeout=1",
 		},
 		Schedule: config.ScheduleConfig{
 			CollectCron: "0 */6 * * *",

@@ -54,7 +54,7 @@ func (c *TasksClient) Import(ctx context.Context, candidates []Candidate) ([]Imp
 		return nil, fmt.Errorf("tasks batch exceeds 100 candidates")
 	}
 
-	payload := map[string]any{"items": candidates}
+	payload := map[string]any{itemsField: candidates}
 	body, err := json.Marshal(payload)
 	if err != nil {
 		return nil, fmt.Errorf("marshal candidates batch: %w", err)

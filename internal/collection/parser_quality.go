@@ -24,11 +24,11 @@ func NewParserQuality(register func(prometheus.Collector) error, log *slog.Logge
 	batches := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "task_hunter_parser_batches_total",
 		Help: "Результаты загрузки задач по источнику.",
-	}, []string{"source", "result"})
+	}, []string{sourceLabel, "result"})
 	fields := prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "task_hunter_parser_fields_total",
 		Help: "Наличие полей в задачах, извлечённых из источника.",
-	}, []string{"source", "field", "state"})
+	}, []string{sourceLabel, "field", "state"})
 	for _, metric := range []prometheus.Collector{batches, fields} {
 		if err := register(metric); err != nil {
 			return nil, err
@@ -83,6 +83,6 @@ func (q *ParserQuality) record(ctx context.Context, source string, batch Website
 	}
 	if missingRequired != 0 || result != parserComplete {
 		q.log.WarnContext(ctx, "парсер источника вернул неполные данные",
-			"source", source, "result", result, "candidates", len(batch.RawTasks), "missing_required", missingRequired)
+			sourceLabel, source, "result", result, "candidates", len(batch.RawTasks), "missing_required", missingRequired)
 	}
 }
