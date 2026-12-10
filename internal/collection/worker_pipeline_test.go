@@ -150,3 +150,11 @@ func TestWebsiteDeliveryKeepsOriginalProblemListPosition(t *testing.T) {
 		t.Fatalf("retry changed the original position: %v", retry)
 	}
 }
+
+func TestQueuedTelegramSourceDoesNotReadWhenDisabled(t *testing.T) {
+	t.Parallel()
+	work := NewWorker(nil, nil, nil, nil, "test", time.Second, time.Minute)
+	if _, err := work.collectTelegram(t.Context(), Job{}, JobSource{Kind: sourceTelegram}); err == nil {
+		t.Fatal("a disabled Telegram source attempted to read a queued channel")
+	}
+}

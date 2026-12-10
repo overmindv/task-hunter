@@ -14,7 +14,7 @@ const testActorID = "11111111-1111-4111-8111-111111111111"
 // testHandler собирает мультиплексор через Register с nil-хранилищем.
 func testHandler(channels []string) *http.ServeMux {
 	mux := http.NewServeMux()
-	Register(mux, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "gateway-token", channels, 100, "")
+	Register(mux, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "gateway-token", channels, 100)
 
 	return mux
 }
