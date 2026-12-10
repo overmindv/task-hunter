@@ -88,7 +88,7 @@ func (s *taskSearch) search(ctx context.Context, query string) ([]searchResult, 
 		s.expires = time.Now().Add(30 * time.Minute)
 	}
 	words := strings.Fields(strings.ToLower(query))
-	aliases := map[string]string{"графы": "graphs", "граф": "graphs", "строки": "strings", "сортировка": "sortings", "деревья": "trees", "математика": "math", "динамика": "dp", "бинарный": "binary", "поиск": "search"}
+	aliases := map[string]string{"графы": graphsTag, "граф": graphsTag, "строки": "strings", "сортировка": "sortings", "деревья": "trees", "математика": "math", "динамика": "dp", "бинарный": "binary", "поиск": "search"}
 	for i, w := range words {
 		if a, ok := aliases[w]; ok {
 			words[i] = a
