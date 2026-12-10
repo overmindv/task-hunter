@@ -3,10 +3,11 @@ package collection
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"strings"
+	"time"
 
 	"github.com/overmindv/task-hunter/internal/parser/domain"
+	"github.com/overmindv/task-hunter/internal/parser/source"
 	"github.com/overmindv/task-hunter/internal/parser/source/codeforces"
 	"github.com/overmindv/task-hunter/internal/parser/source/coderun"
 	"github.com/overmindv/task-hunter/internal/parser/source/leetcode"
@@ -37,19 +38,15 @@ type DirectWebsiteReader struct {
 }
 
 // NewDirectWebsiteReader создаёт HTTP-адаптер с запретом перехода по redirect.
-func NewDirectWebsiteReader(timeoutClient *http.Client) *DirectWebsiteReader {
-	timeoutClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-
+func NewDirectWebsiteReader(timeout time.Duration) *DirectWebsiteReader {
 	return &DirectWebsiteReader{
-		codeforces: codeforces.NewCollector(domain.SourceCodeforces, timeoutClient),
-		leetcode:   leetcode.NewCollector(domain.SourceLeetCode, timeoutClient),
-		coderun:    coderun.NewCollector(domain.SourceCodeRun, timeoutClient),
+		codeforces: codeforces.NewCollector(domain.SourceCodeforces, source.NewHTTPClient(timeout)),
+		leetcode:   leetcode.NewCollector(domain.SourceLeetCode, source.NewHTTPClient(timeout)),
+		coderun:    coderun.NewCollector(domain.SourceCodeRun, source.NewHTTPClient(timeout)),
 	}
 }
 
-// WithCodeforcesReaderURL настраивает fallback для заблокированных HTML-страниц.
+// WithCodeforcesReaderURL настраивает fallback для публичных страниц без доступного блока условия.
 func (r *DirectWebsiteReader) WithCodeforcesReaderURL(rawURL string) *DirectWebsiteReader {
 	r.codeforces.WithReaderURL(rawURL)
 

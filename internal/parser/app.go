@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -239,21 +238,15 @@ func maskDSN(dsn string) string {
 // --- Функции для создания коллекторов ---
 
 func createLeetCodeCollector() source.Collector {
-	return leetcode.NewCollector(domain.SourceLeetCode, &http.Client{
-		Timeout: 30 * time.Second,
-	})
+	return leetcode.NewCollector(domain.SourceLeetCode, source.NewHTTPClient(30*time.Second))
 }
 
 func createCodeforcesCollector() source.Collector {
-	return codeforces.NewCollector(domain.SourceCodeforces, &http.Client{
-		Timeout: 30 * time.Second,
-	})
+	return codeforces.NewCollector(domain.SourceCodeforces, source.NewHTTPClient(30*time.Second))
 }
 
 func createCodeRunCollector() source.Collector {
-	return coderun.NewCollector(domain.SourceCodeRun, &http.Client{
-		Timeout: 30 * time.Second,
-	})
+	return coderun.NewCollector(domain.SourceCodeRun, source.NewHTTPClient(30*time.Second))
 }
 
 // RunApp — удобная функция для запуска приложения из main.
